@@ -97,7 +97,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(v)
 	}
 	pfad := strings.TrimPrefix(r.URL.Path, "/dns/v1/")
-	if pfad == "dyndns" {
+	if pfad == "dyndns" { // nutzte nur die Vorversion der Gruppe update
 		host := tokens[r.URL.Query().Get("q")]
 		if host == "" {
 			antwort(401, nil)
@@ -132,8 +132,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		var recs []rec
 		for _, e := range liste {
-			if e.Name == r.URL.Query().Get("recordName") && e.Typ == "TXT" {
-				recs = append(recs, rec{e.Name, e.Typ, `"` + e.Wert + `"`, e.ID})
+			if e.Name == r.URL.Query().Get("recordName") && e.Typ == r.URL.Query().Get("recordType") {
+				if e.Typ == "TXT" {
+					e.Wert = `"` + e.Wert + `"`
+				}
+				recs = append(recs, rec{e.Name, e.Typ, e.Wert, e.ID})
 			}
 		}
 		antwort(200, map[string]any{"name": zone, "id": id, "records": recs})
@@ -147,6 +150,21 @@ func api(w http.ResponseWriter, r *http.Request) {
 		liste = append(liste, eintrag{fmt.Sprintf("%08x-0000-0000-0000-000000000000", nr), in[0].Name, in[0].Type, in[0].Content})
 		log.Println("record", in[0].Name, in[0].Type)
 		antwort(201, in)
+	case r.Method == "PUT" && len(t) == 4:
+		var in struct{ Content string }
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.Content == "" {
+			antwort(400, nil)
+			return
+		}
+		for i := range liste {
+			if liste[i].ID == t[3] {
+				liste[i].Wert = in.Content
+				log.Println("record geändert", liste[i].Name, liste[i].Typ)
+				antwort(200, nil)
+				return
+			}
+		}
+		antwort(404, nil)
 	case r.Method == "DELETE" && len(t) == 4:
 		for i, e := range liste {
 			if e.ID == t[3] {

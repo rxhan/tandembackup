@@ -74,6 +74,17 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		a.melden(r.Context())
 		return ok, nil
 	})
+	auf("POST /api/node", func(r *http.Request) (any, error) {
+		var in struct{ Host string }
+		if err := lies(r, &in); err != nil {
+			return nil, err
+		}
+		if err := a.NeueAdresse(r.Context(), in.Host); err != nil {
+			return nil, err
+		}
+		a.melden(r.Context())
+		return ok, nil
+	})
 	auf("POST /api/einrichten", func(r *http.Request) (any, error) {
 		var in struct{ Passwort string }
 		if err := lies(r, &in); err != nil {

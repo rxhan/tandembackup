@@ -128,7 +128,7 @@ export function Feld({ name, titel, hilfe, wert, setze, fehler, typ = "text", vo
     <label for={name}>{titel}</label>
     <small id={`${name}-h`}>{hilfe}{fest && " " + t("Dieser Wert ist in der Datei .env fest vorgegeben.")}</small>
     <input id={name} type={typ as any} value={wert} disabled={fest} placeholder={rest.platz} min={rest.min} max={rest.max} autocomplete={(rest.auto ?? "off") as any} spellcheck={false}
-      aria-invalid={!!fehler} aria-describedby={`${name}-h ${name}-f`} onInput={(e) => setze(e.currentTarget.value)} />
+      aria-invalid={!!fehler} aria-describedby={`${name}-h ${name}-f`} onFocus={(e) => { if (e.currentTarget.value.startsWith("•")) e.currentTarget.select(); }} onInput={(e) => setze(e.currentTarget.value)} />
     {vorschlag && !fest && String(wert) !== vorschlag && <button type="button" class="klein" style="margin-top:.3rem" onClick={() => setze(vorschlag)}>{t("Vorschlag übernehmen: {0}", vorschlag)}</button>}
     <div id={`${name}-f`}>{fehler && <Meldung stufe="schlecht">{ts(fehler)}</Meldung>}</div>
   </div>;

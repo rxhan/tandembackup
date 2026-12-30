@@ -123,7 +123,7 @@ Wer auf einem Node Root ist, kann dort alles löschen. Das verhindert keine Soft
 
 | Angriff | Schutz | Was bleibt |
 |---|---|---|
-| Datenträger oder Node gestohlen | Verschlüsselung durch restic auf dem Gerät, Passwort nie auf dem Node | Größen, Zeitpunkte und Anzahl der Dateien sichtbar. Geheimnisse des Nodes (WireGuard, Update-URL, TLS) müssen gewechselt werden |
+| Datenträger oder Node gestohlen | Verschlüsselung durch restic auf dem Gerät, Passwort nie auf dem Node | Größen, Zeitpunkte und Anzahl der Dateien sichtbar. Geheimnisse des Nodes (WireGuard, API-Key, TLS) müssen gewechselt werden |
 | Passwort erraten | Passwort wird erzeugt (mindestens 128 Bit), nicht frei gewählt | `keys/` liegt bei beiden Partnern; ein schwaches Passwort wäre offline angreifbar |
 | Node übernommen | Agent kennt nur feste Aufträge, neue Pfade nur am Gerät | Angreifer kann die lokale Kopie zerstören, Sicherungen verhindern und Status fälschen |
 | Übernommener Node will beim Partner löschen | signierte Löschliste (5.2), Rückfallstand | keine Löschung ohne Verwaltungsgerät |
@@ -190,7 +190,7 @@ Ausführen: `test/integration/lauf.sh`. Zwei Standorte mit den echten Images, da
 
 ### DNS und Zertifikate
 
-- **DynDNS:** `POST /dns/v1/dyndns` liefert eine Update-URL; Adressen werden als `ipv4=` und `ipv6=` angehängt **[Quelle]**. Die dokumentierte URL nutzt `ipv4.api.hosting.ionos.com`, das nur per IPv4 auflöst. Ob ein Aufruf nur mit `ipv6=` ungewollt den A-Record setzt, ist **[offen]** und braucht einen Test mit echtem Konto.
+- **DynDNS:** Der Node setzt seinen AAAA-Eintrag direkt über die DNS-API (`/dns/v1/zones/{zone}/records`) mit dem API-Key, der auch für die Zertifikate nötig ist **[Quelle]**. Er ändert nur AAAA-Einträge des eigenen Namens und löscht dort überzählige, weil der Partner genau eine Adresse erwartet. Die frühere Update-URL ist entfallen: Sie war ein zweites Geheimnis ohne Gewinn, da der Key ohnehin auf dem Node liegt.
 - **API-Key:** Beim Anlegen wird nur ein Name abgefragt, eine Einschränkung auf Domains habe ich nicht gefunden. Wir gehen daher von Vollzugriff aus. Limit: 1200 Anfragen je Stunde und Key **[Quelle]**.
 - **Zertifikate:** Let's Encrypt verkürzt die Laufzeit am 10.02.2027 auf 64 und am 16.02.2028 auf 45 Tage **[Quelle]**. Erneuert wird nach etwa zwei Dritteln der Laufzeit, nicht nach festen 60 Tagen.
 - **Docker:** Debian 13 liefert Docker 26.1.5. Der nftables-Modus von Docker gilt noch als experimentell **[Quelle]** und wird nicht vorausgesetzt.

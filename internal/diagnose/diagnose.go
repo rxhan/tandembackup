@@ -135,8 +135,8 @@ func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *
 		add("Eigener DNS-Eintrag", Fehler, err.Error())
 	case len(l) == 1 && l[0] == eigene:
 		add("Eigener DNS-Eintrag", OK, "zeigt auf diesen Node")
-	case c.DynDNSURL == "":
-		add("Eigener DNS-Eintrag", Fehler, "stimmt nicht mit der eigenen Adresse überein, und die Update-URL von IONOS fehlt.")
+	case c.IonosSecret == "":
+		add("Eigener DNS-Eintrag", Fehler, "stimmt nicht mit der eigenen Adresse überein, und der API-Key von IONOS fehlt.")
 	default:
 		add("Eigener DNS-Eintrag", Warnung, "stimmt noch nicht. Der Node aktualisiert ihn selbst, das dauert wenige Minuten.")
 	}

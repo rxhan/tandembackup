@@ -20,8 +20,9 @@ sagt() { local t=$1 was=$2 json=$3 muster=$4; frage $was "$json" >/dev/null; pru
 sagt "API-Key gültig" apikey '{}' '"stufe":"ok"'
 sagt "API-Key falsch" apikey '{"ionos_secret":"falsch"}' 'lehnt den API-Key ab'
 sagt "Domain gehört nicht zum Konto" apikey '{"domain":"example.net","hostname":"node.example.net"}' 'gehört nicht zu diesem IONOS-Konto'
-sagt "Update-URL gültig" dyndns '{}' '"stufe":"ok"'
-sagt "Update-URL falsch" dyndns '{"dyndns_url":"https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=falsch"}' 'lehnt die Update-URL ab'
+sagt "DNS-Eintrag gesetzt" dyndns '{}' '"stufe":"ok"'
+sagt "DNS-Eintrag mit falschem Key" dyndns '{"ionos_secret":"falsch"}' 'lehnt den API-Key ab'
+sagt "DNS-Eintrag in fremder Domain" dyndns '{"domain":"example.net","hostname":"node.example.net"}' 'gehört nicht zu diesem IONOS-Konto'
 sagt "DNS-Eintrag zeigt auf diesen Node" aaaa '{}' '"stufe":"ok"'
 fake "setze?name=alt.example.org&aaaa=2001:db8::99" >/dev/null
 sagt "fremder Name: Eintrag passt nicht" aaaa '{"domain":"example.org","hostname":"alt.example.org"}' 'statt auf'

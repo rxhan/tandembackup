@@ -24,10 +24,10 @@ Verändert den Host: legt die Schnittstelle `tb0` und die Tabelle `inet tandemba
 7. Pi: Strom trennen, wieder verbinden, nach 5 Minuten Schritt 5 wiederholen.
 
 ### M3 – IONOS
-1. Vorhandenen A-Eintrag des Hostnamens notieren, falls es einen gibt.
-2. `TB_DYNDNS_URL` eintragen, starten, zwei Minuten warten.
-3. Im IONOS-Kundencenter prüfen: Der AAAA-Eintrag stimmt. **Wurde ungewollt ein A-Eintrag angelegt oder geändert?** Das ist die wichtigste offene Frage.
-4. API-Key eintragen, `TB_ACME_SERVER=letsencrypt_test`. Nach einigen Minuten meldet die Diagnose ein Zertifikat.
+1. Vorhandene Einträge der Domain im IONOS-Kundencenter notieren.
+2. Domain, Adresse und API-Key eintragen, zwei Minuten warten.
+3. Im IONOS-Kundencenter prüfen: Der AAAA-Eintrag stimmt, alle anderen Einträge sind unverändert.
+4. `TB_ACME_SERVER=letsencrypt_test`. Nach einigen Minuten meldet die Diagnose ein Zertifikat.
 5. Erst danach auf `letsencrypt` umstellen. Dazu das Testzertifikat löschen: `docker compose exec node rm /config/tls/kette.pem`, dann `docker compose up -d`.
 
 ### M4 – Portfreigabe (FRITZ!Box)

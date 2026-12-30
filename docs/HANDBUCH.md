@@ -16,13 +16,15 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 |---|---|
 | Zugang | Einmalcode, neues Passwort für die Oberfläche |
 | Speicher | nichts |
-| IONOS und Domain | Domain, Subdomain, Update-URL für DynDNS und API-Key aus dem IONOS Developer Portal |
+| IONOS und Domain | Domain, freier Name davor (z. B. `node`), API-Key aus dem IONOS Developer Portal. Den DNS-Eintrag legt der Node selbst an |
 | Zertifikat | erst Probelauf, dann echtes Zertifikat |
 | WireGuard | UDP-Port im Router freigeben, nur IPv6 |
 | Partner | Einladung schicken, Antwort einlesen, Prüfcode am Telefon vergleichen |
 | Erstes Gerät, Notfallblatt | siehe unten |
 
 **Danach öffnest du den Node über seinen Namen**, zum Beispiel `https://node.example.com:8443`. Findet der Browser ihn nicht: In der FRITZ!Box unter Heimnetz > Netzwerk > Netzwerkeinstellungen den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen.
+
+**Später ändern.** Alle Angaben des Assistenten stehen auch unter „Einstellungen“. Neue Adresse oder neuer UDP-Port: Dein Tandempartner trägt sie bei sich unter Einstellungen > Partner nach, und auf deinen Geräten änderst du die Adresse im Agent auf der Startseite. Ein alter DNS-Eintrag bleibt bei IONOS stehen und lässt sich dort löschen.
 
 **Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Partner. Der Partner muss den Prüfcode dieses Geräts einmal bestätigen.
 

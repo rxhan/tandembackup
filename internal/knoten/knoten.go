@@ -175,7 +175,7 @@ func (k *Knoten) netzAnwenden(ctx context.Context) error {
 // Anbieter liefert den DNS-Anbieter mit aktuellen Zugangsdaten.
 func (k *Knoten) Anbieter() dnsprov.Anbieter {
 	e := k.E()
-	return dnsprov.Ionos{UpdateURL: e.DynDNSURL, Prefix: e.IonosPrefix, Secret: e.IonosSecret}
+	return dnsprov.Ionos{Prefix: e.IonosPrefix, Secret: e.IonosSecret}
 }
 
 func schlafe(ctx context.Context, d time.Duration) bool {
@@ -264,9 +264,10 @@ func (k *Knoten) abstand() time.Duration { return time.Duration(k.E().DNSAbstand
 func (k *Knoten) schleifeDynDNS(ctx context.Context) {
 	var m, hinweis meldung
 	var w dnsprov.Waechter
+	fehler := 0
 	for ok := true; ok; ok = schlafe(ctx, k.abstand()) {
 		e := k.E()
-		if e.Hostname == "" || e.DynDNSURL == "" {
+		if e.Hostname == "" || e.IonosSecret == "" {
 			continue
 		}
 		eigene, warnung, err := adresse.Eigene(k.LanIf, k.Netz().Gegenstelle)
@@ -279,11 +280,16 @@ func (k *Knoten) schleifeDynDNS(ctx context.Context) {
 		if !w.Melden(eigene, l, dnsErr, time.Now()) {
 			continue
 		}
-		if err := k.Anbieter().SetzeAAAA(ctx, eigene); err != nil {
+		if err := k.Anbieter().SetzeAAAA(ctx, e.Hostname, eigene); err != nil {
 			m.zeige("DynDNS: " + err.Error())
+			// Kurz nach einem Adresswechsel ist IONOS oft noch nicht erreichbar.
+			if fehler++; fehler > 1 {
+				k.ereignis("warnung", "dns", "Der eigene DNS-Eintrag konnte nicht gesetzt werden: "+err.Error()+".")
+			}
 			continue
 		}
 		m.zeige("")
+		fehler = 0
 		w.Gemeldet(eigene, time.Now())
 		slog.Info("DNS-Eintrag aktualisiert", "adresse", eigene)
 	}
