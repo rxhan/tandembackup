@@ -73,7 +73,7 @@ Nur mit einer unwichtigen VM beginnen.
 [Handbuch, Abschnitt Android](HANDBUCH.md#android) Schritt für Schritt ausführen. Stimmen die Bezeichnungen in der App? Danach ein Foto über **Snapshots** wiederherstellen. Bitte Bildschirmfotos für das Handbuch mitschicken, ohne private Inhalte.
 
 ### M9 – Linux mit systemd
-`sudo apt install ./tandembackup-agent_*.deb`, `systemctl status tandembackup-agent`, Neustart, erneut prüfen, `sudo apt remove tandembackup-agent`. `/var/lib/tandembackup-agent` bleibt bestehen.
+`sudo apt install ./tandembackup-agent_*.deb`, `sudo tandembackup-agent einrichten`, `systemctl status tandembackup-agent`, Neustart, erneut prüfen, `sudo apt remove tandembackup-agent`. `/var/lib/tandembackup-agent` bleibt bestehen.
 
 ### M10/M11 – Raspberry Pi
 Schnellstart aus der README. Bis zum Assistenten höchstens drei Befehle. Während einer großen Sicherung `docker stats --no-stream` und die Temperatur in der Übersicht notieren.

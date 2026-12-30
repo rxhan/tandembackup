@@ -125,7 +125,7 @@
  "Das Installationsprogramm tandembackup-agent-setup.exe aus den Veröffentlichungen des Projekts auf dem Gerät ausführen.": "Run the installer tandembackup-agent-setup.exe from the project's releases on the device.",
  "Das Paket tandembackup-agent.deb aus den Veröffentlichungen des Projekts installieren: sudo apt install ./tandembackup-agent_*.deb": "Install the package tandembackup-agent.deb from the project's releases: sudo apt install ./tandembackup-agent_*.deb",
  "Im Startmenü „TandemBackup“ öffnen.": "Open \"TandemBackup\" in the Start menu.",
- "Oberfläche öffnen: sudo tandembackup-agent oeffnen": "Open the interface: sudo tandembackup-agent oeffnen",
+ "Einrichtung starten: sudo tandembackup-agent einrichten": "Start the setup: sudo tandembackup-agent einrichten",
  "Dort Adresse und Code eingeben:": "Enter the address and code there:",
  "Adresse des Nodes": "Address of the node",
  "Einmal gültig, {0} Minuten lang.": "Valid once, for {0} minutes.",
@@ -250,7 +250,7 @@
  "Wiederherstellen": "Restore",
  "Dieser Node kann deine Sicherungen nicht lesen. Dateien stellst du deshalb auf deinem Gerät wieder her.": "This node cannot read your backups. You therefore restore files on your device.",
  "Im Startmenü „TandemBackup“ öffnen und „Wiederherstellen“ wählen.": "Open \"TandemBackup\" in the Start menu and choose \"Restore\".",
- "Auf dem Gerät ausführen und den angezeigten Link öffnen:": "Run on the device and open the link shown:",
+ "Auf dem Gerät ausführen. STAND ist die Kennung aus der ersten Liste:": "Run on the device. STAND is the ID from the first list:",
  "In ResticDroid einen Snapshot öffnen und die Dateien herunterladen.": "Open a snapshot in ResticDroid and download the files.",
  "Das Gerät ist verloren oder defekt": "The device is lost or broken",
  "Unter „Geräte“ das alte Gerät sperren und einen neuen Kopplungscode erzeugen.": "Under \"Devices\" lock the old device and create a new pairing code.",
@@ -681,5 +681,6 @@
  "Keine eigene Adresse eingetragen. Die Weboberfläche nutzt die Adresse des Nodes.": "No separate address entered. The web interface uses the node's address.",
  "Dieser Node findet den Namen nicht. Das ist in Ordnung, wenn nur dein interner DNS-Server ihn kennt und deine Geräte diesen nutzen.": "This node cannot find the name. That is fine if only your internal DNS server knows it and your devices use that server.",
  "Der Name zeigt auf diesen Node ({0}).": "The name points to this node ({0}).",
- "Der Name zeigt auf {0}, nicht auf diesen Node. Das ist nur richtig, wenn dort ein Reverse Proxy steht.": "The name points to {0}, not to this node. That is only correct if a reverse proxy runs there."
+ "Der Name zeigt auf {0}, nicht auf diesen Node. Das ist nur richtig, wenn dort ein Reverse Proxy steht.": "The name points to {0}, not to this node. That is only correct if a reverse proxy runs there.",
+ "Der Agent-Dienst läuft schon": "The agent service is already running"
 }

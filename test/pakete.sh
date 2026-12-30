@@ -6,7 +6,7 @@ docker run --rm --network none -v "$O:/p:ro" debian:13-slim sh -euc '
   D=$(ls /p/*_amd64.deb); dpkg -i $D >/dev/null
   tandembackup-agent version; /usr/lib/tandembackup-agent/restic version
   [ "$(find $(dpkg -L tandembackup-agent) -maxdepth 0 \( ! -user root -o -perm /022 \) ! -type l 2>/dev/null | wc -l)" = 0 ]
-  tandembackup-agent dienst & P=$!; sleep 2; kill -0 $P; tandembackup-agent oeffnen | grep -q "^http://127.0.0.1:8484/#"
+  tandembackup-agent dienst & P=$!; sleep 2; kill -0 $P; tandembackup-agent zustand | grep -q "tandembackup-agent einrichten"
   [ "$(stat -c %a /var/lib/tandembackup-agent /var/lib/tandembackup-agent/agent.json | tr "\n" " ")" = "700 600 " ]
   dpkg -i $D >/dev/null; kill $P; dpkg --purge tandembackup-agent; [ -s /var/lib/tandembackup-agent/agent.json ]
   for a in amd64 arm64; do dpkg-deb -f /p/*_$a.deb Architecture; dpkg-deb -c /p/*_$a.deb | grep lib/systemd/system/tandembackup-agent.service >/dev/null; done

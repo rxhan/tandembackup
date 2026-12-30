@@ -5,7 +5,7 @@ docker cp "$T/ca.pem" $P-geraet:/ca.pem >/dev/null 2>&1
 IP4=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$P-a\").IPAddress}}" $P-wirt-a)
 
 g() { docker exec "$P-$1" tandembackup-agent "${@:2}"; }        # Agent auf Gerät
-zst() { g "$1" zustand | feld "$2"; }
+zst() { g "$1" zustand --json | feld "$2"; }
 status() { api "$1" GET /api/status | feld "$2"; }
 geraet() { # name: weiteres Gerät im Heimnetz A
   start $1 "${V6[@]}" --network $P-a -e TB_AGENT_TAKT=2s -e SSL_CERT_FILE=/ca.pem tandembackup-geraet:dev; docker cp "$T/ca.pem" $P-$1:/ca.pem >/dev/null 2>&1
@@ -136,13 +136,13 @@ pruef "Stichprobe aus der Kopie beim Partner" lauf_auf geraet testrestore
 pruef "Prüfung des Repositorys" lauf_auf geraet pruefung
 SNAP=$(g geraet api GET '/api/snapshots?quelle=b' | feld '[.[]|select(.hostname=="Laptop")]|sort_by(.time)|last|.id')
 holen() { g geraet api POST /api/wiederherstellen "{\"snapshot\":\"$SNAP\",\"quelle\":\"b\",\"pfade\":[\"/quelle/GEHEIMORDNER\"],\"ziel\":\"/zurueck\"}" >/dev/null && sleep 1 && warte 60 ruhe geraet && docker exec $P-geraet diff -r /quelle/GEHEIMORDNER /zurueck/quelle/GEHEIMORDNER; }
-pruef "Ordner aus der Kopie beim Partner über die lokale Oberfläche wiederhergestellt" holen
+pruef "Ordner aus der Kopie beim Partner über die lokale Schnittstelle wiederhergestellt" holen
 
 echo "== Agent (Kriterium 11)"
 in_ wirt-a nmap -Pn -n -T4 --min-rate 3000 -p- -oG - "$(docker inspect -f "{{(index .NetworkSettings.Networks \"$P-a\").IPAddress}}" $P-geraet)" >"$T/scan" 2>&1
 pruef "Agent öffnet im Netz keinen Port" sh -c "grep -q 'Status: Up' $T/scan && ! grep -q '/open/' $T/scan"
-pruef "lokale Oberfläche verlangt den Schlüssel" sh -c "[ \$(docker exec $P-geraet curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8484/api/zustand) = 401 ]"
-pruef "lokale Oberfläche lehnt fremde Host-Namen ab" sh -c "[ \$(docker exec $P-geraet curl -s -o /dev/null -w '%{http_code}' -H 'Host: boese.example.com' http://127.0.0.1:8484/) = 403 ]"
+pruef "lokale Schnittstelle nur für root" sh -c "! docker exec -u nobody $P-geraet tandembackup-agent zustand 2>/dev/null && ! docker exec -u nobody $P-geraet curl -s --unix-socket /var/lib/tandembackup-agent/agent.sock http://a/api/zustand"
+pruef "kein Port auf localhost" sh -c "! docker exec $P-geraet curl -s http://127.0.0.1:8484/"
 docker cp $P-node-a:/config/node.db "$T/x.db" >/dev/null 2>&1
 pruef "Node nimmt keine Aufträge außerhalb der festen Liste an" sh -c "! docker exec $P-node-a node api POST /api/geraete/$(status a '.geraete[0].id')/auftrag/befehl"
 
@@ -276,7 +276,7 @@ boese backup --host Laptop --time "$alt" /alt >/dev/null 2>&1 || bad "alte Siche
 in_ geraet sh -c 'head -c 1m /dev/urandom >/alt/weg'
 boese backup --host Laptop /alt >/dev/null 2>&1 || bad "neue Sicherung"
 warte 60 synchron || bad "Weiterleitung"
-api a PATCH /api/einstellungen '{"aufbewahrung":"1h"}' >/dev/null; warte 15 sh -c "docker exec $P-geraet tandembackup-agent zustand | grep -q '\"behalten\":\"1h\"'" || bad "Regel nicht übernommen"
+api a PATCH /api/einstellungen '{"aufbewahrung":"1h"}' >/dev/null; warte 15 sh -c "docker exec $P-geraet tandembackup-agent zustand --json | grep -q '\"behalten\":\"1h\"'" || bad "Regel nicht übernommen"
 n() { docker run --rm --label $P -v $P-daten-$1:/d:ro tandembackup-werkzeug:dev sh -c "ls /d/$2/$REPO/snapshots | wc -l"; }
 mb() { docker run --rm --label $P -v $P-daten-$1:/d:ro tandembackup-werkzeug:dev du -sm /d/$2 | cut -f1; }
 SA=$(n a eigene)

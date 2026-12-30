@@ -3,7 +3,9 @@
 package agent
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,4 +44,13 @@ func laufwerke() (l []string) {
 		}
 	}
 	return l
+}
+
+const mitWeb = true
+
+func horchen(string) (net.Listener, error) { return net.Listen("tcp", UIAdresse) }
+
+// Verbinden öffnet die Verbindung der Kommandozeile zum Dienst.
+func Verbinden(string) func(context.Context, string, string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext
 }

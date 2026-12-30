@@ -31,9 +31,10 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
     test/install.sh; test/versionen.sh
 
 ## Oberfläche
-- `web/quelle`: `node.tsx` (Node), `agent.tsx` (lokal am Gerät), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist` und `web/agent/dist`.
+- `web/quelle`: `node.tsx` (Node), `agent.tsx` (lokal am Gerät, nur Windows), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist` und `web/agent/dist`.
 - Deutscher Text ist der Schlüssel, `en.json` die Übersetzung, auch für Meldungen des Servers. `node pruefe.mjs` muss fehlerfrei sein (`--liste` zeigt fehlende).
-- Pfade und Dateinamen nur in der Agent-Oberfläche.
+- Pfade und Dateinamen nur am Gerät (Agent).
+- Linux und Proxmox: keine Weboberfläche, alles über `cmd/agent/cli.go`. Jede neue Funktion des Agents braucht dort einen Befehl.
 
 ## Prototyp (Phase 0)
 Braucht `restic` 0.20.0, `rest-server` 0.15.0 und das gebaute Programm im `PATH`.

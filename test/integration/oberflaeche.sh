@@ -1,18 +1,38 @@
-# Wird von lauf.sh eingebunden: beide Oberflächen im echten Browser.
+# Wird von lauf.sh eingebunden: die Weboberfläche im echten Browser, das Gerät über die Kommandozeile.
 for s in a b; do warte 40 api $s GET /api/einstellungen || bad "Node $s"; done
 api b POST /api/speicher >/dev/null
 IP4=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$P-a\").IPAddress}}" $P-wirt-a)
 docker exec $P-werk curl -skf https://172.31.$((240+G)).3:15000/roots/0 >>"$T/ca.pem"; docker cp "$T/ca.pem" $P-geraet:/ca.pem >/dev/null 2>&1
 in_ geraet sh -c 'mkdir -p /quelle/Fotos; echo hallo >/quelle/Fotos/a.txt; head -c 5m /dev/urandom >/quelle/Fotos/b.bin'
 docker exec -d $P-geraet sh -c 'tandembackup-agent dienst >/tmp/agent.log 2>&1'
-CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //'); TOKEN=$(in_ geraet sh -c 'until [ -s /var/lib/tandembackup-agent/agent.json ]; do sleep .2; done; jq -r .ui_token /var/lib/tandembackup-agent/agent.json')
+CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //')
 BILDER=${BILDER:-$T/bilder}; mkdir -p "$BILDER"; chmod 777 "$BILDER"
-# Der Browser läuft im Netz des Geräts: So erreicht er Node und lokale Oberfläche.
-start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e TOKEN="$TOKEN" -e IP4="$IP4" -e WEB=$WEB tandembackup-browser:dev
+# Der Browser läuft im Netz des Geräts: So erreicht er den Node wie jedes Gerät im Heimnetz.
+start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e IP4="$IP4" -e WEB=$WEB tandembackup-browser:dev
 b() { docker exec $P-browser node t/test.mjs "$@"; }
 echo "== Assistent im Browser, jeweils gültige und ungültige Werte (Kriterium 12)"
 ( warte 90 [ -s "$BILDER/einladung.txt" ] && sleep .3 && api b POST /api/partner/annehmen "{\"text\":\"$(cat "$BILDER/einladung.txt")\"}" | feld .text >"$T/antwort" && mv "$T/antwort" "$BILDER/antwort.txt" ) &
+# Der Assistent am Gerät im echten Terminal. Jede Antwort erst, wenn die Frage dasteht.
+am_geraet() {
+  warte 120 [ -s "$BILDER/code.txt" ] || return 1
+  local F="$T/dialog" i; mkfifo "$T/ein"; docker exec -i $P-geraet socat - EXEC:'tandembackup-agent einrichten',pty,setsid,ctty,stderr <"$T/ein" >"$F" 2>&1 & exec 7>"$T/ein"
+  antwort() { for i in $(seq 100); do [ "$(grep -c "$1" "$F")" -ge "${3:-1}" ] && { echo "$2" >&7; return; }; sleep .1; done; echo "FAIL Dialog: „$1“ fehlt"; return 1; }
+  antwort "Adresse des Nodes" node.example.com && antwort "Kopplungscode:" AAAAA-AAAAA && antwort "Name dieses" Laptop && antwort "IP-Adresse" "$IP4" &&
+  antwort "Adresse des Nodes" "" 2 && antwort "Kopplungscode:" "$(cat "$BILDER/code.txt")" 2 && antwort "Name dieses" "" 2 && antwort "IP-Adresse" "$IP4" 2 &&
+  antwort "eitreten" n && antwort "Datei zum Drucken" "" && antwort "Prüfcode vom" 1 && antwort "Prüfcode vom" "$(sleep .5; sed -n 's/.*Prüfcode:  *\([0-9]\{6\}\).*/\1/p' "$F")" 2 &&
+  antwort "Ordner (leer" /gibtsnicht && antwort "Ordner (leer" /quelle 2 && antwort "Ordner (leer" "" 3 && antwort "Uhrzeit" 25:00 &&
+  antwort "Ordner (leer" /quelle 4 && antwort "Ordner (leer" "" 5 && antwort "Uhrzeit" 20:00 2 && antwort "Fertig. Sicherungen" ""
+  exec 7>&-
+  pruef "Gerät: falscher Kopplungscode abgelehnt, danach gekoppelt" sh -c "grep -q 'Der Kopplungscode ist falsch' $F && docker exec $P-geraet tandembackup-agent zustand --json | grep -q '\"gekoppelt\":true'"
+  pruef "Gerät: falscher Prüfcode abgelehnt" grep -q 'Der Prüfcode stimmt nicht' "$F"
+  pruef "Gerät: unbekannter Ordner und falsche Uhrzeit abgelehnt" sh -c "grep -q 'Diesen Ordner gibt es nicht' $F && grep -q 'Uhrzeit wie 20:30' $F"
+  pruef "Gerät: Einrichtung im Terminal abgeschlossen" sh -c "docker exec $P-geraet tandembackup-agent plaene | grep -q 'Daten.*20:00.*/quelle'"
+  touch "$BILDER/geraet-fertig"
+}
+rm -f "$BILDER"/{code.txt,geraet-fertig,einladung.txt,antwort.txt}
+( FEHLER=0; am_geraet >"$T/dialogpruefung" 2>&1 || echo "FAIL Dialog am Gerät" >>"$T/dialogpruefung"; touch "$BILDER/geraet-fertig" ) & DIALOG=$!
 b assistent | tee "$T/b1"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b1"))); grep -q '^FERTIG' "$T/b1" || bad "Browserlauf abgebrochen"
+wait $DIALOG; cat "$T/dialogpruefung"; n=$(grep -c '^FAIL' "$T/dialogpruefung"); FEHLER=$((FEHLER+n)); [ $n = 0 ] || cat "$T/dialog"
 
 echo "== Prüfungen mit falschen und nicht erreichbaren Werten (Kriterium 12)"
 frage() { api a POST /api/pruefen/$1 "$2" | tee "$T/frage"; }
@@ -45,8 +65,24 @@ docker unpause $P-fakes >/dev/null
 for i in 1 2 3 4; do pruef "IONOS/DNS nicht erreichbar, Prüfung $i meldet Fehler" grep -q '"stufe":"fehler"' "$T/f$i"; done
 api a PATCH /api/einstellungen '{"assistent_fertig":true}' >/dev/null
 
-echo "== Dashboard und Agent-Oberfläche"
+echo "== Dashboard"
 b dashboard | tee "$T/b2"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b2"))); grep -q '^FERTIG' "$T/b2" || bad "Browserlauf abgebrochen"
-in_ geraet diff -r /quelle/Fotos /zurueck/quelle/Fotos >/dev/null && ok "über die Oberfläche wiederhergestellt, Inhalt gleich" || bad "Wiederherstellung über die Oberfläche"
+echo "== Kommandozeile am Gerät"
+g() { docker exec "$P-$1" tandembackup-agent "${@:2}"; }
+ruhig() { g geraet zustand --json | grep -q '"lauf":{"aktiv":false'; }
+pruef "falsche Node-Adresse abgelehnt, alte bleibt" sh -c "! docker exec $P-geraet tandembackup-agent adresse falsch.example.com:99 && docker exec $P-geraet tandembackup-agent zustand | grep -q 'Verbunden mit node.example.com'"
+STAND=$(g geraet staende --partner | awk 'NR==2{print $1}')
+pruef "Stand der Partnerkopie durchsuchen" sh -c "docker exec $P-geraet tandembackup-agent dateien $STAND /quelle/Fotos --partner | grep -q a.txt"
+pruef "Ordner aus der Partnerkopie wiederhergestellt" g geraet wiederherstellen --partner $STAND --ziel /zurueck /quelle/Fotos
+pruef "Inhalt gleich, sonst nichts wiederhergestellt" in_ geraet sh -c 'diff -r /quelle/Fotos /zurueck/quelle/Fotos && [ "$(ls /zurueck/quelle)" = Fotos ]'
+pruef "unbekannter Stand meldet Fehler" nicht g geraet wiederherstellen aaaaaaaa --ziel /zurueck2
+in_ geraet sh -c 'printf x >"$(printf "/quelle/Fotos/b\033[31mse")"'; VORHER=$(g geraet staende | wc -l); g geraet sichern >/dev/null
+neuer() { [ "$(g geraet staende | wc -l)" -gt $VORHER ] && ruhig; }; warte 40 neuer || bad "Sicherung über die Kommandozeile"
+steuer() { g geraet dateien "$(g geraet staende | awk 'NR==2{print $1}')" /quelle/Fotos >"$T/namen"; grep -qF 'b?[31mse' "$T/namen" && ! grep -q $'\033' "$T/namen"; }
+pruef "Steuerzeichen in Dateinamen erreichen das Terminal nicht" steuer
+g geraet plan-aus Daten >/dev/null; pruef "Plan ausgeschaltet" sh -c "docker exec $P-geraet tandembackup-agent plaene | grep -q 'Daten.*aus'"
+g geraet plan-loeschen Daten >/dev/null; pruef "Plan gelöscht" sh -c "! docker exec $P-geraet tandembackup-agent plaene | grep -q Daten"
+pruef "ohne root kein Zugriff" sh -c "! docker exec -u nobody $P-geraet tandembackup-agent zustand 2>$T/nobody && grep -q sudo $T/nobody"
+pruef "kein Port, auch nicht auf localhost" sh -c "! docker exec $P-geraet curl -s http://127.0.0.1:8484/"
 [ $FEHLER = 0 ] || { docker logs $P-node-a 2>&1 | tail -n 15; docker exec $P-geraet tail -n 10 /tmp/agent.log; }
 echo; [ $FEHLER = 0 ] && echo "Alle Prüfungen bestanden." || echo "$FEHLER Prüfung(en) gescheitert."

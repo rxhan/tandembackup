@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"html/template"
 	"image/png"
-	"net"
 	"net/http"
 	"os"
 	"path"
@@ -19,6 +18,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	texttemplate "text/template"
 	"time"
 
 	"github.com/boombuler/barcode"
@@ -27,20 +27,16 @@ import (
 	"tandembackup/internal/protokoll"
 )
 
-// UIAdresse ist die lokale Oberfläche, erreichbar nur auf dem Gerät selbst.
+// UIAdresse ist unter Windows die lokale Oberfläche, nur auf dem Gerät selbst
+// erreichbar. Sonst ist sie nur der Name in Anfragen über den Socket.
 const UIAdresse = "127.0.0.1:8484"
 
 const keks = "tb_agent"
 
 var snapRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
-// UILink enthält den Schlüssel im Fragment, der nie in Server-Logs landet.
-func (a *Agent) UILink() string { return "http://" + UIAdresse + "/#" + a.lies().UIToken }
-
-// Token dient der Kommandozeile zur Anmeldung an der lokalen API.
-func (a *Agent) Token() string { return a.lies().UIToken }
-
-// Lokal ist die Oberfläche des Agents. Andere Benutzer des Geräts kommen ohne
+// Lokal ist die Schnittstelle des Agents. Unter Linux öffnet nur root ihren
+// Socket. Unter Windows gehört die Oberfläche dazu: Andere Benutzer des Geräts kommen ohne
 // Schlüssel nicht hinein, fremde Webseiten wegen Host- und Kopfprüfung nicht.
 func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 	m := http.NewServeMux()
@@ -135,7 +131,11 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		if err := in.pruefen(); err != nil {
 			return nil, err
 		}
-		go a.Wiederherstellen(context.WithoutCancel(r.Context()), in)
+		ctx := context.WithoutCancel(r.Context())
+		if r.URL.Query().Has("warten") {
+			return ok, a.Wiederherstellen(ctx, in)
+		}
+		go func() { _ = a.Wiederherstellen(ctx, in) }() // Fehler stehen im Protokoll
 		return ok, nil
 	})
 	auf("GET /api/ordner", ordner)
@@ -192,7 +192,7 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 			http.Error(w, "nur lokal erreichbar", http.StatusForbidden)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if mitWeb && strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 			token := r.Header.Get("X-TB-Token")
 			if r.Method == http.MethodGet && token == "" { // Links wie das Notfallblatt
@@ -234,8 +234,8 @@ func liesQuelle(r *http.Request) (quelle, error) {
 	return "", errors.New("unbekannte Quelle")
 }
 
-// Knoten im Dateibaum eines Snapshots.
-type dateiEintrag struct {
+// DateiEintrag ist ein Knoten im Dateibaum eines Snapshots.
+type DateiEintrag struct {
 	Name  string    `json:"name"`
 	Path  string    `json:"path"`
 	Type  string    `json:"type"`
@@ -252,9 +252,9 @@ func (a *Agent) dateien(r *http.Request) (any, error) {
 	if !snapRE.MatchString(snap) {
 		return nil, errors.New("Ungültiger Snapshot")
 	}
-	l := []dateiEintrag{}
+	l := []DateiEintrag{}
 	_, err = a.restic(r.Context(), q, func(z []byte) {
-		var d dateiEintrag
+		var d DateiEintrag
 		if json.Unmarshal(z, &d) == nil && d.Path != "" && d.Path != pfad && path.Dir(d.Path) == pfad {
 			l = append(l, d)
 		}
@@ -295,7 +295,7 @@ func (w Wiederherstellung) pruefen() error {
 var platzhalter = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
 
 // Wiederherstellen schreibt gewählte Dateien an das Ziel.
-func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) {
+func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) error {
 	a.arbeit.Lock()
 	defer a.arbeit.Unlock()
 	a.setzeLauf(Lauf{Aktiv: true, Was: "Wiederherstellung nach " + w.Ziel, Beginn: time.Now().Unix()})
@@ -324,9 +324,10 @@ func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) {
 	}, arg...)
 	if err != nil {
 		a.notiz(false, "Wiederherstellung nach "+w.Ziel+" unvollständig: "+err.Error())
-		return
+		return err
 	}
 	a.notiz(true, fmt.Sprintf("Wiederherstellung nach %s fertig: %d Dateien, %.1f MB", w.Ziel, dateien, float64(bytes)/1e6))
+	return nil
 }
 
 // ordner listet Ordner des Geräts zur Auswahl für einen Plan.
@@ -369,9 +370,35 @@ pre{background:#f3f3f3;padding:.7rem;white-space:pre-wrap;word-break:break-all}t
 restic -r /mnt/platte/gast/{{.Repo}} --no-lock restore latest --target /tmp/wiederhergestellt</pre></li>
 <li>Sichern mehrere Geräte gemeinsam, zuerst mit <code>snapshots</code> den richtigen Eintrag suchen und statt <code>latest</code> dessen Kennung angeben.</li>
 <li>Ist der aktuelle Stand unbrauchbar, liegen ältere Stände im Ordner <code>rueckfall</code>.</li></ol>
-<h2>Prüfcode</h2><p>Gib diesen Code in die Oberfläche ein, wenn das ausgedruckte Blatt sicher abgelegt ist:</p><div class="p">{{.Code}}</div></html>`))
+<h2>Prüfcode</h2><p>Gib diesen Code im Agent ein, wenn das ausgedruckte Blatt sicher abgelegt ist:</p><div class="p">{{.Code}}</div></html>`))
 
-func (a *Agent) notfallblatt(w http.ResponseWriter, _ *http.Request) {
+var blattText = texttemplate.Must(texttemplate.New("").Parse(`
+NOTFALLBLATT TANDEMBACKUP
+
+Ohne dieses Passwort sind die Daten endgültig verloren. Niemand kann es
+zurücksetzen. Schreibe es zweimal ab und bewahre es getrennt von den Geräten auf.
+
+  Passwort:    {{.Passwort}}
+               (die Bindestriche gehören dazu)
+  Repository:  {{.Repo}}
+  Node:        {{.Host}}
+  Erstellt:    {{.Datum}} auf {{.Name}}
+
+Wiederherstellen ohne diese Software: restic von restic.net installieren und den
+Datenträger eines der beiden Nodes anschließen. Der Ordner heißt dort
+eigene/{{.Repo}} oder beim Partner gast/{{.Repo}}.
+
+  restic -r /mnt/platte/gast/{{.Repo}} --no-lock snapshots
+  restic -r /mnt/platte/gast/{{.Repo}} --no-lock restore latest --target /tmp/wiederhergestellt
+
+Sichern mehrere Geräte gemeinsam, statt latest die Kennung aus snapshots angeben.
+Ist der aktuelle Stand unbrauchbar, liegen ältere Stände im Ordner rueckfall.
+
+  Prüfcode:    {{.Code}}   (bestätigt im Agent, dass dieses Blatt sicher abgelegt ist)
+
+`))
+
+func (a *Agent) notfallblatt(w http.ResponseWriter, r *http.Request) {
 	z := a.lies()
 	b, err := os.ReadFile(a.datei("passwort"))
 	if err != nil || !z.RepoBereit {
@@ -379,6 +406,11 @@ func (a *Agent) notfallblatt(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	p := strings.TrimSpace(string(b))
+	if r.URL.Query().Get("form") == "text" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_ = blattText.Execute(w, map[string]any{"Passwort": p, "Repo": z.Zugang.Repo, "Host": z.Host, "Name": z.Name, "Datum": time.Now().Format("02.01.2006"), "Code": z.Pruefcode})
+		return
+	}
 	var bild bytes.Buffer
 	if q, err := qr.Encode(p, qr.M, qr.Auto); err == nil {
 		if q, err = barcode.Scale(q, 300, 300); err == nil {
@@ -390,9 +422,9 @@ func (a *Agent) notfallblatt(w http.ResponseWriter, _ *http.Request) {
 		"QR": template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(bild.Bytes()))}) //nolint:gosec // selbst erzeugtes Bild
 }
 
-// Bedienen startet die lokale Oberfläche.
+// Bedienen startet die lokale Schnittstelle, h ist die Oberfläche für Windows.
 func (a *Agent) Bedienen(ctx context.Context, h http.Handler) error {
-	l, err := net.Listen("tcp", UIAdresse)
+	l, err := horchen(a.Ordner)
 	if err != nil {
 		return err
 	}
