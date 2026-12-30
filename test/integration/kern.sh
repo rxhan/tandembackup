@@ -21,6 +21,9 @@ lauf_auf() { # gerät art: Aufgabe starten und Ergebnis abwarten
   warte 90 sh -c "[ \"\$(docker exec $P-node-a node api GET /api/berichte | docker exec -i $P-geraet jq -r '[.[]|select(.art==\"$2\")]|sort_by(.id)|last|.id')\" != '$vor' ]" || return 1
   warte 20 ruhe $1; bericht $2; [ "$(bericht $2 | cut -d' ' -f2-)" = "${3:-1 }" ]
 }
+# Ein neuer Plan läuft von selbst sofort. Darauf warten, sonst käme eine Sicherung von Hand zufällig doppelt.
+gelaufen() { [ "$(zst "$1" ".letzte[\"$2\"] // 0")" != 0 ]; }
+erste() { warte 90 gelaufen "$1" "$2" && warte 20 ruhe "$1" && [ "$(bericht sicherung | cut -d' ' -f2-)" = "1 " ]; }
 synchron() { [ "$(status a '[.repos[].rueckstand]|add')" = 0 ] && [ "$(status a '[.geraete[]|select(.gesichert>0)|.gesichert==.beim_bruder]|all')" = true ]; }
 probe() { docker exec $P-$1 sh -c "mkdir -p /quelle/GEHEIMORDNER; head -c $2 /dev/urandom >/quelle/GEHEIMORDNER/gross; for i in 1 2 3 4 5 6 7 8 9; do echo \"GEHEIMINHALT \$i\" >/quelle/GEHEIMORDNER/GEHEIMDATEI-\$i.txt; done"; }
 summen() { docker exec $P-$1 sh -c "cd $2 && find . -type f | sort | xargs sha256sum"; }
@@ -43,7 +46,7 @@ PW=$(in_ geraet grep -o 'class="p">[A-Z0-9-]*<' /tmp/blatt.html | sed 's/.*>\(.*
 CODE=$(in_ geraet grep -o 'class="p">[0-9]*<' /tmp/blatt.html | sed 's/.*>\(.*\)</\1/' | tail -1)
 pruef "falscher Prüfcode abgelehnt" sh -c "! docker exec $P-geraet bruderbackup-agent bestaetigen 12345"
 pruef "Einrichtung mit Prüfcode vom Notfallblatt abgeschlossen" g geraet bestaetigen "$CODE"
-pruef "Sicherung erfolgreich" lauf_auf geraet sicherung
+pruef "neuer Plan sichert von selbst" erste geraet Dokumente
 pruef "Kopie beim Bruder ist angekommen" warte 60 synchron
 summen geraet /quelle >"$T/soll"
 [ $FEHLER = 0 ] || { echo "Grundaufbau gescheitert"; docker exec $P-geraet cat /tmp/agent.log; docker logs $P-node-a 2>&1 | tail -n 8; docker logs $P-node-b 2>&1 | tail -n 15; docker run --rm -v $P-daten-b:/d:ro bruderbackup-werkzeug:dev ls -laR /d | head -40; df -h / | tail -1; exit 1; }
@@ -94,7 +97,7 @@ pruef "Agent erkennt den Host und nur dessen eigene VMs" [ "$(zst geraet .system
 plan() { g geraet api PUT /api/plaene "[{\"name\":\"VMs\",\"art\":\"proxmox\",\"zeit\":\"02:00\",\"aktiv\":true,\"gaeste\":$1}]" >/dev/null; }
 snaps() { g geraet api GET "/api/snapshots?quelle=$1" | feld "[.[]|select(.paths[0]|test(\"$2\"))]|sort_by(.time)|${3:-length}"; }
 plan '["100","101"]'
-pruef "VM und Container gesichert" lauf_auf geraet sicherung
+pruef "VM und Container gesichert" erste geraet VMs
 pruef "ohne Zwischenspeicher als Datenstrom, je ein Snapshot" [ "$(snaps r vzdump-qemu-100.vma) $(snaps r vzdump-lxc-101.tar)" = "1 1" ]
 HOST=$(g geraet api GET '/api/snapshots?quelle=r' | feld '[.[]|select(.paths|index("/etc/pve"))]|last|.id')
 pruef "Host-Konfiguration mitgesichert" sh -c "docker exec $P-node-a true; [ -n '$HOST' ] && [ '$HOST' != null ]"
