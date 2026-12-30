@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -199,9 +201,14 @@ func TestKonfigurationSichern(t *testing.T) {
 func TestBenachrichtigung(t *testing.T) {
 	k := neuerKnoten(t)
 	var web string
-	h := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		web = r.Header.Get("Title") + "|" + string(b)
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Title, Message string
+			Priority       int
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		web = fmt.Sprintf("%s|%s|%s|%s|%d", r.URL.Path, r.Header.Get("X-Gotify-Key"), in.Title, in.Message, in.Priority)
+		_, _ = io.WriteString(w, `{"id":7}`)
 	}))
 	defer h.Close()
 	// Der Mailserver nutzt das Testzertifikat von httptest, dem dieser Lauf vertraut.
@@ -256,17 +263,40 @@ func TestBenachrichtigung(t *testing.T) {
 		}
 	}()
 	if f, err := k.Aendern(t.Context(), func(e *config.Einstellungen) {
-		e.Name, e.WebhookURL, e.SMTPServer, e.MailVon, e.MailAn = "Haus A", h.URL, l.Addr().String(), "a@example.com", "b@example.com"
+		e.Name, e.GotifyURL, e.GotifyToken, e.SMTPServer, e.MailVon, e.MailAn = "Haus A", h.URL+"/gotify/", "GEHEIM", l.Addr().String(), "a@example.com", "b@example.com"
 	}); err != nil || len(f) > 0 {
 		t.Fatal(f, err)
 	}
 	if err := k.benachrichtigung("warnung", "Text mit Ümlaut"); err != nil {
 		t.Fatal(err)
 	}
-	if web != "TandemBackup Haus A: Warnung|Text mit Ümlaut" {
-		t.Fatal("Webhook:", web)
+	if web != "/gotify/message|GEHEIM|TandemBackup Haus A: Warnung|Text mit Ümlaut|5" {
+		t.Fatal("Gotify:", web)
 	}
 	if m := <-post; !strings.Contains(m, "RCPT TO:<b@example.com>") || !strings.Contains(m, "Subject:") {
 		t.Fatal("Mail:", m)
+	}
+}
+
+func TestGotifyFehler(t *testing.T) {
+	umgeleitet := false
+	ziel := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { umgeleitet = true }))
+	defer ziel.Close()
+	for soll, f := range map[string]http.HandlerFunc{
+		"lehnt den App-Token ab": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"HTTP 404":               http.NotFound,
+		"kein Gotify-Server":     func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") },
+		"leitet weiter": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, ziel.URL, http.StatusTemporaryRedirect)
+		},
+	} {
+		h := httptest.NewServer(f)
+		if err := sendeGotify(h.URL, "GEHEIM", "t", "x", 5); err == nil || !strings.Contains(err.Error(), soll) || strings.Contains(err.Error(), "GEHEIM") {
+			t.Error(soll, err)
+		}
+		h.Close()
+	}
+	if umgeleitet {
+		t.Error("Token an das Ziel der Umleitung gesendet")
 	}
 }

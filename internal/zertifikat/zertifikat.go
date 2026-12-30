@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 // Verwalter hält das aktuelle Zertifikat für den Webserver bereit.
 type Verwalter struct {
 	Ordner, Domain, Server string
+	WebName                string // zusätzlicher Name der Oberfläche, darf leer sein
 	DNSWarten              int
 	Anbieter               dnsprov.Anbieter
 
@@ -32,6 +34,9 @@ type Verwalter struct {
 	aktuell *tls.Certificate
 	ersatz  *tls.Certificate
 }
+
+// ErrName heißt: Es gibt ein Zertifikat, aber noch nicht für den Namen der Oberfläche.
+var ErrName = errors.New("Das Zertifikat gilt noch nicht für die Adresse der Weboberfläche. Ein neues wird ausgestellt, das dauert einige Minuten")
 
 func (v *Verwalter) kette() string      { return filepath.Join(v.Ordner, "kette.pem") }
 func (v *Verwalter) schluessel() string { return filepath.Join(v.Ordner, "schluessel.pem") }
@@ -43,13 +48,26 @@ func Faellig(von, bis, jetzt time.Time) bool {
 }
 
 // Einstellen übernimmt geänderte Zugangsdaten vor dem nächsten Erneuern.
-func (v *Verwalter) Einstellen(domain, server string, warten int, a dnsprov.Anbieter) {
+func (v *Verwalter) Einstellen(domain, webName, server string, warten int, a dnsprov.Anbieter) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.Domain != domain {
 		v.aktuell, v.ersatz = nil, nil
 	}
-	v.Domain, v.Server, v.DNSWarten, v.Anbieter = domain, server, warten, a
+	if v.WebName != webName {
+		v.ersatz = nil
+	}
+	v.Domain, v.WebName, v.Server, v.DNSWarten, v.Anbieter = domain, webName, server, warten, a
+}
+
+// Namen listet, wofür das Zertifikat gilt. Ein Wildcard deckt genau eine Ebene
+// unter der Domain ab; liegt die Oberfläche woanders, kommt ihr Name dazu.
+func (v *Verwalter) Namen() []string {
+	n := []string{"*." + v.Domain}
+	if _, rest, _ := strings.Cut(v.WebName, "."); v.WebName != "" && rest != v.Domain {
+		n = append(n, v.WebName)
+	}
+	return n
 }
 
 // Laden liest ein vorhandenes Zertifikat vom Datenträger.
@@ -64,6 +82,10 @@ func (v *Verwalter) Laden() (*x509.Certificate, error) {
 	v.mu.Lock()
 	v.aktuell = &c
 	v.mu.Unlock()
+	// Bis zum neuen Zertifikat bleibt das alte im Einsatz, für die Geräte gilt es weiter.
+	if v.WebName != "" && c.Leaf.VerifyHostname(v.WebName) != nil {
+		return nil, ErrName
+	}
 	return c.Leaf, nil
 }
 
@@ -81,11 +103,15 @@ func (v *Verwalter) Erneuern(ctx context.Context) (bool, error) {
 	}
 	ctx, abbrechen := context.WithTimeout(ctx, 20*time.Minute)
 	defer abbrechen()
-	cmd := exec.CommandContext(ctx, "/opt/acme.sh/acme.sh", "--issue", "--force", //nolint:gosec // feste Argumente, geprüfte Domain
+	arg := []string{"--issue", "--force",
 		"--home", "/opt/acme.sh", "--config-home", filepath.Join(v.Ordner, "acme"),
 		"--dns", plugin, "--dnssleep", strconv.Itoa(v.DNSWarten),
-		"--server", v.Server, "--keylength", "ec-256", "-d", "*."+v.Domain,
-		"--fullchain-file", v.kette(), "--key-file", v.schluessel())
+		"--server", v.Server, "--keylength", "ec-256",
+		"--fullchain-file", v.kette(), "--key-file", v.schluessel()}
+	for _, n := range v.Namen() {
+		arg = append(arg, "-d", n)
+	}
+	cmd := exec.CommandContext(ctx, "/opt/acme.sh/acme.sh", arg...) //nolint:gosec // feste Argumente, geprüfte Namen
 	cmd.Env = append(os.Environ(), umgebung...)
 	// Die Ausgabe landet nur in einer Datei, nicht im Container-Log.
 	aus, err := os.OpenFile(filepath.Join(v.Ordner, "acme-ausgabe.txt"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
@@ -118,7 +144,7 @@ func (v *Verwalter) Liefern(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			return nil, err
 		}
 		t := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "TandemBackup vorläufig"},
-			DNSNames: []string{"*." + v.Domain, "localhost"}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().AddDate(1, 0, 0)}
+			DNSNames: append(v.Namen(), "localhost"), NotBefore: time.Unix(0, 0), NotAfter: time.Now().AddDate(1, 0, 0)}
 		der, err := x509.CreateCertificate(rand.Reader, t, t, &k.PublicKey, k)
 		if err != nil {
 			return nil, err
