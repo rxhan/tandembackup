@@ -48,7 +48,7 @@ table %[1]s {
 
 	chain eingang {
 		type filter hook input priority filter - 10; policy accept;
-		iifname "%[3]s" jump tunnel
+		iifname "%[3]s" jump aus_tunnel
 		iifname != { "%[3]s", "lo" } ip6 daddr %[4]s counter name fremd_tunnel drop
 		%[10]s
 		tcp dport { %[6]d, %[7]d } jump web
@@ -63,7 +63,7 @@ table %[1]s {
 		iifname "%[8]s" tcp dport %[6]d ip saddr @heim4 return
 		counter name fremd_web drop
 	}
-	chain tunnel {
+	chain aus_tunnel { # "tunnel" ist ab nftables 1.1.7 reserviert
 		ip6 saddr != %[9]s counter name fremd_tunnel drop
 		ip6 daddr != %[4]s counter name fremd_tunnel drop
 		ct state established,related accept
