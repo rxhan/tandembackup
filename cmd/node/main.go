@@ -1,203 +1,146 @@
-// node ist der Haupt-Container: Weboberfläche, DNS-Abgleich und Zertifikate.
-// Er läuft ohne Root-Rechte und ohne Capabilities.
+// node ist der Haupt-Container: Annahme der Sicherungen, Weiterleitung,
+// Weboberfläche. Er läuft ohne Root-Rechte und ohne Capabilities.
 package main
 
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/aufloesen"
 	"bruderbackup/internal/config"
+	"bruderbackup/internal/db"
 	"bruderbackup/internal/diagnose"
-	"bruderbackup/internal/dnsprov"
+	"bruderbackup/internal/knoten"
+	"bruderbackup/internal/lager"
 	"bruderbackup/internal/netzapi"
 	"bruderbackup/internal/zeit"
 	"bruderbackup/internal/zertifikat"
+	"bruderbackup/web"
 )
 
 // version setzt der Build.
 var version = "dev"
 
-const ordner = "/config"
+const (
+	ordner   = "/config"
+	speicher = "/daten"
+	socket   = "/tmp/admin/s" // Ordner mit 0700
+)
 
-func schlafe(ctx context.Context, d time.Duration) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case <-time.After(d):
-		return true
-	}
-}
-
-// meldung loggt nur Änderungen, damit SD-Karte und Log ruhig bleiben.
-type meldung struct{ zuletzt string }
-
-func (m *meldung) zeige(text string) {
-	if text != m.zuletzt && text != "" {
-		slog.Warn(text)
-	}
-	m.zuletzt = text
-}
-
-func gegenstelle(ctx context.Context, c config.Node, r *aufloesen.Aufloeser) {
-	var m meldung
-	for ok := c.PeerHost != ""; ok; ok = schlafe(ctx, c.DNSAbstand) {
-		l, err := r.AAAA(ctx, c.PeerHost)
-		var a netip.Addr
-		if err == nil {
-			a, err = adresse.Gegenstelle(l)
+func statusAPI(ctx context.Context, k *knoten.Knoten) {
+	h := k.GastAPI()
+	for ctx.Err() == nil {
+		// Die Tunneladresse kann sich ändern oder mit netz verschwinden.
+		if a := k.E().Tunnel; a != "" {
+			srv := &http.Server{Addr: net.JoinHostPort(a, strconv.Itoa(netzapi.StatusPort)), Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+			fertig := make(chan struct{})
+			go func() { _ = srv.ListenAndServe(); close(fertig) }()
+			for lauf := true; lauf; {
+				select {
+				case <-fertig:
+					lauf = false
+				case <-ctx.Done():
+					_ = srv.Close()
+				case <-time.After(3 * time.Second):
+					if k.E().Tunnel != a {
+						_ = srv.Close()
+					}
+				}
+			}
 		}
-		if err == nil {
-			err = netzapi.Setzen(ctx, a)
-		}
-		if err != nil {
-			m.zeige("Adresse der Gegenstelle nicht übernommen, die bisherige gilt weiter: " + err.Error())
-		} else {
-			m.zeige("")
-		}
-	}
-}
-
-func dyndns(ctx context.Context, c config.Node, r *aufloesen.Aufloeser, p dnsprov.Anbieter, lanIf string) {
-	var m, hinweis meldung
-	var w dnsprov.Waechter
-	for ok := true; ok; ok = schlafe(ctx, c.DNSAbstand) {
-		var ziel netip.Addr
-		if s, err := netzapi.Lesen(ctx); err == nil {
-			ziel = s.Gegenstelle
-		}
-		eigene, warnung, err := adresse.Eigene(lanIf, ziel)
-		hinweis.zeige(warnung)
-		if err != nil {
-			m.zeige("DynDNS: " + err.Error())
-			continue
-		}
-		l, dnsErr := r.AAAA(ctx, c.Hostname)
-		if !w.Melden(eigene, l, dnsErr, time.Now()) {
-			continue
-		}
-		if err := p.SetzeAAAA(ctx, eigene); err != nil {
-			m.zeige("DynDNS: " + err.Error())
-			continue
-		}
-		m.zeige("")
-		w.Gemeldet(eigene, time.Now())
-		slog.Info("DNS-Eintrag aktualisiert", "adresse", eigene)
-	}
-}
-
-func zertifikate(ctx context.Context, z *zertifikat.Verwalter) {
-	for {
-		neu, err := z.Erneuern(ctx)
-		pause := 12 * time.Hour
-		if err != nil {
-			slog.Warn("Zertifikat", "fehler", err)
-			pause = time.Hour // schont die Limits von Let's Encrypt
-		} else if neu {
-			slog.Info("Zertifikat ausgestellt")
-		}
-		if !schlafe(ctx, pause) {
-			return
-		}
-	}
-}
-
-func frei(pfad string) uint64 {
-	var s syscall.Statfs_t
-	if syscall.Statfs(pfad, &s) != nil {
-		return 0
-	}
-	return s.Bavail * uint64(s.Bsize) //nolint:gosec // Blockgröße ist positiv
-}
-
-func statusAPI(ctx context.Context, c config.Node) {
-	m := http.NewServeMux()
-	m.HandleFunc("GET /v1/status", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(diagnose.Status{API: 1, Version: version, Frei: frei(ordner)})
-	})
-	m.HandleFunc("GET /v1/probe", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(make([]byte, diagnose.ProbeGroesse))
-	})
-	adr := net.JoinHostPort(c.Tunnel.String(), strconv.Itoa(int(c.StatusPort)))
-	for ok := true; ok; ok = schlafe(ctx, 3*time.Second) {
-		// Die Tunneladresse verschwindet, wenn netz neu startet; danach neu binden.
-		srv := &http.Server{Addr: adr, Handler: m, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
-		if err := srv.ListenAndServe(); err != nil {
-			slog.Debug("Status-API", "fehler", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
 		}
 	}
 }
 
 func start() error {
-	c, err := config.LadeNode()
+	// Gilt für den ganzen Prozess samt rest-server. Deshalb nur hier setzen, nie
+	// zwischendurch: Ein gleichzeitig gestarteter Kindprozess würde sie erben.
+	syscall.Umask(0o077)
+	port, err := config.Port("BB_WEB_PORT", 8443)
 	if err != nil {
-		return fmt.Errorf("Einstellungen fehlerhaft:\n%w", err)
+		return err
 	}
 	ctx, halt := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer halt()
 
 	// Erst wenn die Sperre steht, darf ein Port geöffnet werden.
 	var n netzapi.Status
-	for {
+	for i := 0; ; i++ {
 		if n, err = netzapi.Lesen(ctx); err == nil && n.FirewallOk {
 			break
 		}
-		slog.Info("warte auf den Netzwerk-Container")
-		if !schlafe(ctx, 2*time.Second) {
+		if i%10 == 0 {
+			slog.Info("warte auf den Netzwerk-Container")
+		}
+		select {
+		case <-ctx.Done():
 			return nil
+		case <-time.After(time.Second):
 		}
 	}
 	if !zeit.Warten(ctx, 5*time.Minute) {
 		slog.Warn("Abgleich der Uhrzeit nicht bestätigt, fahre trotzdem fort")
 	}
+	k, err := knoten.Neu(ordner, speicher, version, n.LanIf, port)
+	if err != nil {
+		return err
+	}
+	if err := k.Starten(ctx); err != nil {
+		return err
+	}
+	go statusAPI(ctx, k)
 
-	p := dnsprov.Ionos{UpdateURL: c.DynDNSURL, Prefix: c.IonosPrefix, Secret: c.IonosSecret}
-	z := &zertifikat.Verwalter{Ordner: ordner + "/tls", Domain: c.Domain, Server: c.ACMEServer, DNSWarten: c.DNSWarten, Anbieter: p}
-	r := aufloesen.Neu()
-	go gegenstelle(ctx, c, r)
-	go dyndns(ctx, c, r, p, n.LanIf)
-	go zertifikate(ctx, z)
-	go statusAPI(ctx, c)
+	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
+		return err
+	}
+	_ = os.Remove(socket)
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		return err
+	}
+	go func() { _ = (&http.Server{Handler: k.AdminAPI(), ReadHeaderTimeout: 10 * time.Second}).Serve(l) }()
 
-	m := http.NewServeMux()
-	m.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
-	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintln(w, "BruderBackup läuft. Die Weboberfläche folgt in Phase 3.")
-	})
-	srv := &http.Server{Addr: ":" + strconv.Itoa(int(c.WebPort)), Handler: m, ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: z.Liefern}}
+	srv := &http.Server{Addr: ":" + strconv.Itoa(int(port)), Handler: k.Web(web.Handler()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+		TLSConfig: k.TLS(), ErrorLog: slog.NewLogLogger(slog.DiscardHandler, 0)}
 	go func() {
 		<-ctx.Done()
-		_ = srv.Close()
+		sctx, ab := context.WithTimeout(context.Background(), 8*time.Second)
+		defer ab()
+		_ = srv.Shutdown(sctx)
 	}()
-	slog.Info("bereit", "version", version, "port", c.WebPort)
+	slog.Info("bereit", "version", version, "port", port)
+	if c := k.Einmalcode(); c != "" {
+		slog.Info("Erster Start. Öffne https://<Adresse dieses Geräts>:" + strconv.Itoa(int(port)) + " und gib diesen Einmalcode ein: " + c)
+	}
 	if err := srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	return k.DB.Close()
 }
 
 func gesund() error {
-	c, err := config.LadeNode()
+	port, err := config.Port("BB_WEB_PORT", 8443)
 	if err != nil {
 		return err
 	}
 	// Nur Lebenszeichen auf localhost, deshalb ohne Zertifikatsprüfung.
 	cl := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec
-	r, err := cl.Get("https://127.0.0.1:" + strconv.Itoa(int(c.WebPort)) + "/healthz")
+	r, err := cl.Get("https://127.0.0.1:" + strconv.Itoa(int(port)) + "/healthz")
 	if err != nil {
 		return err
 	}
@@ -205,13 +148,21 @@ func gesund() error {
 }
 
 func pruefe() error {
-	c, err := config.LadeNode()
+	d, err := db.Oeffnen(ordner + "/node.db")
 	if err != nil {
-		return fmt.Errorf("Einstellungen fehlerhaft:\n%w", err)
+		return err
+	}
+	defer d.Close()
+	c, err := d.Einstellungen()
+	if err != nil {
+		return err
+	}
+	if _, err := c.AusUmgebung(); err != nil {
+		return err
 	}
 	z := &zertifikat.Verwalter{Ordner: ordner + "/tls", Domain: c.Domain}
 	schlecht := 0
-	for _, b := range diagnose.Lauf(context.Background(), c, z) {
+	for _, b := range diagnose.Lauf(context.Background(), c, lager.Lager{Wurzel: speicher}, z) {
 		fmt.Printf("[%s] %s: %s\n", b.Stufe, b.Name, b.Text)
 		if b.Stufe == diagnose.Fehler {
 			schlecht++
@@ -220,6 +171,45 @@ func pruefe() error {
 	if schlecht > 0 {
 		return fmt.Errorf("%d Problem(e) gefunden", schlecht)
 	}
+	return nil
+}
+
+// api ruft die Admin-API über den lokalen Socket: node api GET /api/status
+func api(arg []string) error {
+	if len(arg) < 2 {
+		return errors.New("Aufruf: node api <Methode> <Pfad> [JSON]")
+	}
+	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}}
+	req, err := http.NewRequest(arg[0], "http://node"+arg[1], strings.NewReader(strings.Join(arg[2:], " ")))
+	if err != nil {
+		return err
+	}
+	r, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer r.Body.Close()
+	if _, err := io.Copy(os.Stdout, r.Body); err != nil {
+		return err
+	}
+	if r.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", r.StatusCode)
+	}
+	return nil
+}
+
+func zuruecksetzen() error {
+	d, err := db.Oeffnen(ordner + "/node.db")
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := (&knoten.Knoten{DB: d}).PasswortZuruecksetzen(); err != nil {
+		return err
+	}
+	fmt.Println("Zurückgesetzt. Nach „docker compose restart node“ steht ein neuer Einmalcode im Log.")
 	return nil
 }
 
@@ -236,10 +226,17 @@ func main() {
 		err = gesund()
 	case "diagnose":
 		err = pruefe()
+	case "api":
+		err = api(os.Args[2:])
+	case "passwort-zuruecksetzen":
+		err = zuruecksetzen()
+	case "konfig-laden":
+		// Datei über stdin, Passwort in BB_KONFIG_PASSWORT
+		err = knoten.KonfigLaden(ordner, os.Stdin, os.Getenv("BB_KONFIG_PASSWORT"))
 	case "version":
 		fmt.Println(version)
 	default:
-		err = errors.New("Aufruf: node [diagnose|gesund|version]")
+		err = errors.New("Aufruf: node [diagnose|gesund|api|passwort-zuruecksetzen|konfig-laden|version]")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)

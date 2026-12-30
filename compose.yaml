@@ -21,15 +21,7 @@ services:
     cap_add: [NET_ADMIN]
     environment:
       BB_LAN_IF: ${BB_LAN_IF:-}
-      BB_WG_PORT: ${BB_WG_PORT:-}
-      BB_WG_MTU: ${BB_WG_MTU:-}
       BB_WEB_PORT: ${BB_WEB_PORT:-}
-      BB_TUNNEL_ADDR: ${BB_TUNNEL_ADDR:-}
-      BB_PEER_TUNNEL_ADDR: ${BB_PEER_TUNNEL_ADDR:-}
-      BB_PEER_WG_PORT: ${BB_PEER_WG_PORT:-}
-      BB_PEER_PUBLIC_KEY: ${BB_PEER_PUBLIC_KEY:-}
-      BB_PSK: ${BB_PSK:-}
-      BB_ALTE_ADRESSE: ${BB_ALTE_ADRESSE:-}
     volumes:
       - netz-state:/state
       - socket:/run/bb
@@ -40,24 +32,16 @@ services:
     build: { context: ., target: node }
     depends_on: [netz]
     tmpfs: ["/tmp:mode=1777,size=64m"]
+    env_file: [.env]
     environment:
       TZ: ${TZ:-Europe/Berlin}
-      BB_LAN_IF: ${BB_LAN_IF:-}
-      BB_WEB_PORT: ${BB_WEB_PORT:-}
-      BB_HOSTNAME: ${BB_HOSTNAME:-}
-      BB_DOMAIN: ${BB_DOMAIN:-}
-      BB_PEER_HOSTNAME: ${BB_PEER_HOSTNAME:-}
-      BB_TUNNEL_ADDR: ${BB_TUNNEL_ADDR:-}
-      BB_PEER_TUNNEL_ADDR: ${BB_PEER_TUNNEL_ADDR:-}
-      BB_DNS_ABSTAND: ${BB_DNS_ABSTAND:-}
-      BB_DYNDNS_URL: ${BB_DYNDNS_URL:-}
-      BB_IONOS_PREFIX: ${BB_IONOS_PREFIX:-}
-      BB_IONOS_SECRET: ${BB_IONOS_SECRET:-}
-      BB_ACME_SERVER: ${BB_ACME_SERVER:-}
-      BB_ACME_DNS_WARTEN: ${BB_ACME_DNS_WARTEN:-}
     volumes:
       - config:/config
       - socket:/run/bb
+      - type: bind
+        source: ${BB_SPEICHER:?Bitte BB_SPEICHER in der Datei .env setzen}
+        target: /daten
+        bind: { create_host_path: false }
 
 volumes:
   netz-state:

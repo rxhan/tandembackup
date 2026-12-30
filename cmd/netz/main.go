@@ -79,7 +79,9 @@ func schluessel() (oeffentlich string, err error) {
 }
 
 type dienst struct {
-	cfg      config.Netz
+	lanIf    string
+	webPort  uint16
+	cfg      netzapi.Konfig
 	pub      string
 	mu       sync.Mutex
 	aktuell  netip.Addr
@@ -89,7 +91,7 @@ type dienst struct {
 
 func (d *dienst) netze() ([]netip.Prefix, error) {
 	out := []netip.Prefix{netip.MustParsePrefix("fe80::/10")}
-	l, err := adresse.Schnittstelle(d.cfg.LanIf)
+	l, err := adresse.Schnittstelle(d.lanIf)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +101,7 @@ func (d *dienst) netze() ([]netip.Prefix, error) {
 			out = append(out, e.Praefix.Masked())
 		}
 	}
-	i, err := net.InterfaceByName(d.cfg.LanIf)
+	i, err := net.InterfaceByName(d.lanIf)
 	if err != nil {
 		return nil, err
 	}
@@ -117,20 +119,23 @@ func (d *dienst) netze() ([]netip.Prefix, error) {
 }
 
 func (d *dienst) firewall() error {
-	return nft(firewall.Regeln{WGIf: wgIf, LanIf: d.cfg.LanIf, WGPort: d.cfg.WGPort, WebPort: d.cfg.WebPort,
-		StatusPort: d.cfg.StatusPort, Tunnel: d.cfg.Tunnel, PeerTunnel: d.cfg.PeerTunnel,
+	return nft(firewall.Regeln{WGIf: wgIf, LanIf: d.lanIf, WGPort: uint16(d.cfg.WGPort), WebPort: d.webPort, //nolint:gosec // geprüft
+		StatusPort: netzapi.StatusPort, Tunnel: d.cfg.Tunnel, PeerTunnel: d.cfg.PeerTunnel,
 		Gegenstelle: d.aktuell, Heimnetz: d.heimnetz}.Aufbau())
 }
 
 func (d *dienst) wireguard() error {
 	_, _ = lauf("", "ip", "link", "del", wgIf) // Rest eines früheren Laufs, nur unser Name
+	if d.cfg.WGPort == 0 {
+		return nil
+	}
 	befehle := [][]string{
 		{"ip", "link", "add", wgIf, "type", "wireguard"},
 		{"ip", "link", "set", wgIf, "mtu", strconv.Itoa(d.cfg.MTU)},
-		{"wg", "set", wgIf, "listen-port", strconv.Itoa(int(d.cfg.WGPort)), "private-key", filepath.Join(ordner, "private.key")},
+		{"wg", "set", wgIf, "listen-port", strconv.Itoa(d.cfg.WGPort), "private-key", filepath.Join(ordner, "private.key")},
 		{"ip", "-6", "addr", "add", d.cfg.Tunnel.String() + "/128", "dev", wgIf},
 	}
-	if d.cfg.MitGegenst {
+	if d.cfg.MitGegenstelle() {
 		if err := schreibe("psk", d.cfg.PSK+"\n"); err != nil {
 			return err
 		}
@@ -152,12 +157,12 @@ func (d *dienst) wireguard() error {
 }
 
 func (d *dienst) endpunkt() string {
-	return netip.AddrPortFrom(d.aktuell, d.cfg.PeerPort).String()
+	return netip.AddrPortFrom(d.aktuell, uint16(d.cfg.PeerPort)).String() //nolint:gosec // geprüft
 }
 
 // peer übernimmt eine neue Adresse. Reihenfolge: erst Sperre, dann Endpunkt, dann merken.
 func (d *dienst) peer(a netip.Addr) error {
-	if !d.cfg.MitGegenst {
+	if !d.cfg.MitGegenstelle() {
 		return errors.New("keine Gegenstelle eingerichtet")
 	}
 	if !adresse.Global(a) {
@@ -167,7 +172,7 @@ func (d *dienst) peer(a netip.Addr) error {
 	defer d.mu.Unlock()
 	neu := a != d.aktuell
 	if neu {
-		if err := nft(firewall.Wechsel(d.aktuell, a, d.cfg.Uebergang)); err != nil {
+		if err := nft(firewall.Wechsel(d.aktuell, a, time.Duration(d.cfg.Uebergang)*time.Second)); err != nil {
 			return err
 		}
 		slog.Info("Adresse der Gegenstelle gewechselt", "alt", d.aktuell, "neu", a)
@@ -208,10 +213,13 @@ func (d *dienst) wgWerte() (h time.Time, rx, tx uint64, err error) {
 func (d *dienst) status() (netzapi.Status, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	s := netzapi.Status{PublicKey: d.pub, LanIf: d.cfg.LanIf, MitGegenst: d.cfg.MitGegenst, Gegenstelle: d.aktuell,
+	s := netzapi.Status{PublicKey: d.pub, LanIf: d.lanIf, Eingerichtet: d.cfg.WGPort != 0, MitGegenst: d.cfg.MitGegenstelle(), Gegenstelle: d.aktuell,
 		MTU: d.cfg.MTU, HeimnetzAnz: len(d.heimnetz), Verworfen: map[string]uint64{}, FirewallOk: d.fwFehler == nil}
 	if d.fwFehler != nil {
 		s.FirewallText = d.fwFehler.Error()
+	}
+	if d.cfg.WGPort == 0 {
+		return s, nil
 	}
 	var err error
 	if s.Handshake, s.Empfangen, s.Gesendet, err = d.wgWerte(); err != nil {
@@ -238,6 +246,34 @@ func (d *dienst) status() (netzapi.Status, error) {
 		}
 	}
 	return s, nil
+}
+
+// konfig übernimmt neue Tunnel-Einstellungen und speichert sie.
+func (d *dienst) konfig(k netzapi.Konfig) error {
+	if err := k.Pruefen(); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if k == d.cfg {
+		return nil
+	}
+	if k.PeerKey != d.cfg.PeerKey { // andere Gegenstelle: alte Adresse darf nicht mehr gelten
+		d.aktuell = netip.Addr{}
+		if err := schreibe("gegenstelle", ""); err != nil {
+			return err
+		}
+	}
+	b, err := json.Marshal(k)
+	if err != nil {
+		return err
+	}
+	d.cfg = k
+	if err := errors.Join(d.firewall(), d.wireguard()); err != nil {
+		return err
+	}
+	slog.Info("Tunnel-Einstellungen übernommen")
+	return schreibe("konfig.json", string(b))
 }
 
 // pflege passt die Heimnetze an und stellt die Tabelle wieder her, falls sie
@@ -270,16 +306,26 @@ func (d *dienst) pflege() {
 }
 
 func start() error {
-	cfg, err := config.LadeNetz()
+	lanIf, err := config.LanIf()
 	if err != nil {
-		return fmt.Errorf("Einstellungen fehlerhaft:\n%w", err)
+		return err
 	}
-	if cfg.LanIf == "" {
-		if cfg.LanIf, err = adresse.StandardSchnittstelle(); err != nil {
+	if lanIf == "" {
+		if lanIf, err = adresse.StandardSchnittstelle(); err != nil {
 			return err
 		}
 	}
-	d := &dienst{cfg: cfg}
+	webPort, err := config.Port("BB_WEB_PORT", 8443)
+	if err != nil {
+		return err
+	}
+	d := &dienst{lanIf: lanIf, webPort: webPort}
+	if b, err := os.ReadFile(filepath.Join(ordner, "konfig.json")); err == nil {
+		var k netzapi.Konfig
+		if json.Unmarshal(b, &k) == nil && k.Pruefen() == nil {
+			d.cfg = k
+		}
+	}
 	if d.pub, err = schluessel(); err != nil {
 		return err
 	}
@@ -298,7 +344,7 @@ func start() error {
 	if err := d.wireguard(); err != nil {
 		return err
 	}
-	slog.Info("bereit", "öffentlicher_schlüssel", d.pub, "schnittstelle", cfg.LanIf, "gegenstelle", d.aktuell)
+	slog.Info("bereit", "öffentlicher_schlüssel", d.pub, "schnittstelle", lanIf, "gegenstelle", d.aktuell)
 
 	_ = os.Remove(netzapi.Socket)
 	syscall.Umask(0o117)
@@ -327,12 +373,31 @@ func start() error {
 			http.Error(w, "abgelehnt", http.StatusUnprocessableEntity)
 		}
 	})
+	m.HandleFunc("POST /konfig", func(w http.ResponseWriter, r *http.Request) {
+		var k netzapi.Konfig
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&k) != nil {
+			http.Error(w, "ungültig", http.StatusBadRequest)
+			return
+		}
+		if err := d.konfig(k); err != nil {
+			slog.Error("Einstellungen", "fehler", err)
+			http.Error(w, "abgelehnt", http.StatusUnprocessableEntity)
+		}
+	})
+	m.HandleFunc("POST /psk", func(w http.ResponseWriter, _ *http.Request) {
+		p, err := lauf("", "wg", "genpsk")
+		if err != nil {
+			http.Error(w, "Fehler", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(p)
+	})
 	srv := &http.Server{Handler: m, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(l) }()
 
 	ctx, halt := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer halt()
-	t := time.NewTicker(cfg.HeimnetzAkt)
+	t := time.NewTicker(10 * time.Second)
 	for {
 		select {
 		case <-t.C:
@@ -340,8 +405,8 @@ func start() error {
 		case <-ctx.Done():
 			_ = srv.Close()
 			// Die Tabelle bleibt absichtlich: Ohne sie wäre die Weboberfläche kurz offen.
-			_, err := lauf("", "ip", "link", "del", wgIf)
-			return err
+			_, _ = lauf("", "ip", "link", "del", wgIf)
+			return nil
 		}
 	}
 }

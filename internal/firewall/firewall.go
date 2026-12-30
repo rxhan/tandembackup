@@ -24,8 +24,15 @@ type Regeln struct {
 // Aufbau ersetzt die eigene Tabelle in einer einzigen Transaktion.
 func (r Regeln) Aufbau() string {
 	start := ""
+	if !r.Tunnel.IsValid() { // noch nicht eingerichtet: Platzhalter, die nichts erlauben
+		r.Tunnel, r.PeerTunnel = netip.MustParseAddr("100::1"), netip.MustParseAddr("100::2")
+	}
 	if r.Gegenstelle.IsValid() {
 		start = "elements = { " + r.Gegenstelle.String() + " }"
+	}
+	wg := "# WireGuard noch nicht eingerichtet"
+	if r.WGPort != 0 {
+		wg = fmt.Sprintf("udp dport %d jump wireguard", r.WGPort)
 	}
 	s := fmt.Sprintf(`table %[1]s {}
 delete table %[1]s
@@ -43,7 +50,7 @@ table %[1]s {
 		type filter hook input priority filter - 10; policy accept;
 		iifname "%[3]s" jump tunnel
 		iifname != { "%[3]s", "lo" } ip6 daddr %[4]s counter name fremd_tunnel drop
-		udp dport %[5]d jump wireguard
+		%[10]s
 		tcp dport { %[6]d, %[7]d } jump web
 	}
 	chain wireguard {
@@ -70,7 +77,7 @@ table %[1]s {
 		oifname "%[3]s" counter name fremd_weiter drop
 	}
 }
-`, Tabelle, start, r.WGIf, r.Tunnel, r.WGPort, r.WebPort, r.StatusPort, r.LanIf, r.PeerTunnel)
+`, Tabelle, start, r.WGIf, r.Tunnel, 0, r.WebPort, r.StatusPort, r.LanIf, r.PeerTunnel, wg)
 	return s + Heimnetz(r.Heimnetz)
 }
 

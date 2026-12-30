@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"bruderbackup/internal/adresse"
 	"bruderbackup/internal/aufloesen"
 	"bruderbackup/internal/config"
+	"bruderbackup/internal/lager"
 	"bruderbackup/internal/netzapi"
 	"bruderbackup/internal/zeit"
 	"bruderbackup/internal/zertifikat"
@@ -39,20 +39,13 @@ type Befund struct {
 	Text  string
 }
 
-// Status ist die Antwort der Status-API im Tunnel.
-type Status struct {
-	API     int    `json:"api"`
-	Version string `json:"version"`
-	Frei    uint64 `json:"frei"`
-}
-
 // ProbeGroesse ist deutlich größer als ein Paket und deckt MTU-Probleme auf.
 const ProbeGroesse = 32 << 10
 
-func hole(ctx context.Context, url string) ([]byte, error) {
+func hole(ctx context.Context, c config.Einstellungen, pfad string) ([]byte, error) {
 	ctx, abbrechen := context.WithTimeout(ctx, 5*time.Second)
 	defer abbrechen()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://[%s]:%d%s", c.PeerTunnel, netzapi.StatusPort, pfad), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -67,27 +60,14 @@ func hole(ctx context.Context, url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(r.Body, 1<<20))
 }
 
-// GegenstelleStatus fragt die Status-API des Bruders durch den Tunnel.
-func GegenstelleStatus(ctx context.Context, c config.Node) (s Status, err error) {
-	b, err := hole(ctx, basis(c)+"/v1/status")
-	if err != nil {
-		return s, err
-	}
-	return s, json.Unmarshal(b, &s)
-}
-
-func basis(c config.Node) string {
-	return "http://" + net.JoinHostPort(c.PeerTunnel.String(), strconv.Itoa(int(c.StatusPort)))
-}
-
 // Tunnel bewertet Handshake und Status-API.
 func Tunnel(jetzt time.Time, n netzapi.Status, statusErr error) Befund {
 	b := Befund{Name: "Tunnel zum Bruder"}
 	switch {
 	case !n.MitGegenst:
-		b.Stufe, b.Text = Offen, "Noch nicht gekoppelt. Trage BB_PEER_PUBLIC_KEY, BB_PSK, BB_PEER_WG_PORT und BB_PEER_HOSTNAME ein."
+		b.Stufe, b.Text = Offen, "Noch nicht gekoppelt. Das geht in der Weboberfläche unter „Bruder“."
 	case n.Handshake.IsZero():
-		b.Stufe, b.Text = Offen, "Die Gegenstelle hat noch nie geantwortet. Häufigste Ursachen: Der andere Node läuft noch nicht, oder die Portfreigabe im Router fehlt. FRITZ!Box: Internet > Freigaben > Portfreigaben, Gerät wählen, neue Freigabe für UDP und IPv6 mit dem Port aus BB_WG_PORT."
+		b.Stufe, b.Text = Offen, "Die Gegenstelle hat noch nie geantwortet. Häufigste Ursachen: Der andere Node läuft noch nicht, oder die Portfreigabe im Router fehlt. FRITZ!Box: Internet > Freigaben > Portfreigaben, Gerät wählen, neue Freigabe für UDP und IPv6 mit dem Port aus den Einstellungen."
 	case jetzt.Sub(n.Handshake) > 3*time.Minute:
 		b.Stufe, b.Text = Fehler, fmt.Sprintf("Kein Kontakt seit %s. Läuft der Node des Bruders, und stimmt sein DNS-Eintrag?", jetzt.Sub(n.Handshake).Round(time.Second))
 	case statusErr != nil:
@@ -99,7 +79,7 @@ func Tunnel(jetzt time.Time, n netzapi.Status, statusErr error) Befund {
 }
 
 // Lauf führt alle Prüfungen aus. Er ändert nichts.
-func Lauf(ctx context.Context, c config.Node, z *zertifikat.Verwalter) []Befund {
+func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *zertifikat.Verwalter) []Befund {
 	var out []Befund
 	add := func(name string, s Stufe, t string) { out = append(out, Befund{name, s, t}) }
 
@@ -136,6 +116,18 @@ func Lauf(ctx context.Context, c config.Node, z *zertifikat.Verwalter) []Befund 
 		add("Eigene IPv6-Adresse", OK, eigene.String())
 	}
 
+	if i := speicher.Untersuchen(); i.Problem != "" {
+		add("Datenträger", Fehler, i.Problem)
+	} else if !i.Eingerichtet {
+		add("Datenträger", Warnung, "Noch nicht eingerichtet oder nicht eingehängt.")
+	} else {
+		add("Datenträger", OK, fmt.Sprintf("%d GB frei", i.Frei/1e9))
+	}
+	if c.Hostname == "" {
+		add("Einrichtung", Offen, "Der Assistent in der Weboberfläche ist noch nicht durchlaufen.")
+		return out
+	}
+
 	r := aufloesen.Neu()
 	l, err := r.AAAA(ctx, c.Hostname)
 	switch {
@@ -144,13 +136,13 @@ func Lauf(ctx context.Context, c config.Node, z *zertifikat.Verwalter) []Befund 
 	case len(l) == 1 && l[0] == eigene:
 		add("Eigener DNS-Eintrag", OK, "zeigt auf diesen Node")
 	case c.DynDNSURL == "":
-		add("Eigener DNS-Eintrag", Fehler, "stimmt nicht mit der eigenen Adresse überein, und BB_DYNDNS_URL fehlt.")
+		add("Eigener DNS-Eintrag", Fehler, "stimmt nicht mit der eigenen Adresse überein, und die Update-URL von IONOS fehlt.")
 	default:
 		add("Eigener DNS-Eintrag", Warnung, "stimmt noch nicht. Der Node aktualisiert ihn selbst, das dauert wenige Minuten.")
 	}
 
 	if c.PeerHost == "" {
-		add("DNS-Eintrag des Bruders", Offen, "BB_PEER_HOSTNAME ist nicht eingetragen.")
+		add("DNS-Eintrag des Bruders", Offen, "Noch nicht gekoppelt.")
 	} else if l, err := r.AAAA(ctx, c.PeerHost); err != nil {
 		add("DNS-Eintrag des Bruders", Warnung, "Nicht abrufbar, die letzte bekannte Adresse gilt weiter: "+err.Error())
 	} else if a, err := adresse.Gegenstelle(l); err != nil {
@@ -162,16 +154,19 @@ func Lauf(ctx context.Context, c config.Node, z *zertifikat.Verwalter) []Befund 
 	}
 
 	statusErr := errors.New("nicht gekoppelt")
-	var s Status
+	var s struct{ Version string }
 	if n.MitGegenst {
-		s, statusErr = GegenstelleStatus(ctx, c)
+		var b []byte
+		if b, statusErr = hole(ctx, c, "/v1/status"); statusErr == nil {
+			statusErr = json.Unmarshal(b, &s)
+		}
 	}
 	t := Tunnel(time.Now(), n, statusErr)
 	out = append(out, t)
 	if t.Stufe == OK {
 		add("Node des Bruders", OK, "Version "+s.Version)
-		if b, err := hole(ctx, basis(c)+"/v1/probe"); err != nil || len(b) != ProbeGroesse {
-			add("Paketgröße (MTU)", Fehler, fmt.Sprintf("Große Pakete kommen nicht an. Setze BB_WG_MTU auf beiden Seiten kleiner, z. B. 1280 (aktuell %d).", n.MTU))
+		if b, err := hole(ctx, c, "/v1/probe"); err != nil || len(b) != ProbeGroesse {
+			add("Paketgröße (MTU)", Fehler, fmt.Sprintf("Große Pakete kommen nicht an. Setze die MTU auf beiden Seiten kleiner, z. B. 1280 (aktuell %d).", n.MTU))
 		} else {
 			add("Paketgröße (MTU)", OK, strconv.Itoa(n.MTU))
 		}

@@ -1,0 +1,166 @@
+package knoten
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"slices"
+	"time"
+
+	"bruderbackup/internal/adresse"
+	"bruderbackup/internal/dnsprov"
+	"bruderbackup/internal/netzapi"
+)
+
+// Ergebnis einer echten Funktionsprüfung im Assistenten.
+type Ergebnis struct {
+	Stufe string `json:"stufe"` // ok, fehler, offen
+	Text  string `json:"text"`
+}
+
+// eingabePruefen testet nach dem Format die echte Funktion.
+func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
+	ctx, ab := context.WithTimeout(r.Context(), 25*time.Second)
+	defer ab()
+	e := k.E()
+	neu := e
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&neu); err != nil {
+			return nil, errors.New("Ein Wert hat das falsche Format.")
+		}
+		e.Uebernehmen(&neu)
+	}
+	if f := neu.Pruefen(); len(f) > 0 {
+		return nil, felder(f)
+	}
+	ok := func(t string) (any, error) { return Ergebnis{"ok", t}, nil }
+	schlecht := func(t string) (any, error) { return Ergebnis{"fehler", t}, nil }
+	offen := func(t string) (any, error) { return Ergebnis{"offen", t}, nil }
+	switch r.PathValue("was") {
+	case "apikey":
+		if neu.IonosSecret == "" {
+			return offen("Noch kein API-Key eingetragen.")
+		}
+		z, err := dnsprov.Ionos{Prefix: neu.IonosPrefix, Secret: neu.IonosSecret}.Zonen(ctx)
+		if err != nil {
+			return schlecht(err.Error())
+		}
+		if neu.Domain != "" && !slices.Contains(z, neu.Domain) {
+			return schlecht("Der API-Key ist gültig, aber die Domain " + neu.Domain + " gehört nicht zu diesem IONOS-Konto. Bitte Schreibweise prüfen.")
+		}
+		return ok(fmt.Sprintf("Der API-Key ist gültig. Er gilt für %d Domain(s) dieses Kontos; bewahre ihn entsprechend sorgfältig auf.", len(z)))
+	case "dyndns":
+		if neu.DynDNSURL == "" {
+			return offen("Noch keine Update-URL eingetragen.")
+		}
+		a, warnung, err := adresse.Eigene(k.LanIf, k.Netz().Gegenstelle)
+		if err != nil {
+			return schlecht(err.Error() + ". Ist IPv6 im Router eingeschaltet? FRITZ!Box: Internet > Zugangsdaten > IPv6.")
+		}
+		if warnung != "" {
+			return schlecht(warnung)
+		}
+		if err := (dnsprov.Ionos{UpdateURL: neu.DynDNSURL}).SetzeAAAA(ctx, a); err != nil {
+			return schlecht(err.Error())
+		}
+		return ok("IONOS hat die Adresse " + a.String() + " angenommen.")
+	case "aaaa":
+		a, _, err := adresse.Eigene(k.LanIf, k.Netz().Gegenstelle)
+		if err != nil {
+			return schlecht(err.Error())
+		}
+		l, err := k.DNS.AAAA(ctx, neu.Hostname)
+		switch {
+		case err != nil:
+			return schlecht("Der Name lässt sich nicht abfragen: " + err.Error())
+		case len(l) == 1 && l[0] == a:
+			return ok("Der DNS-Eintrag zeigt auf diesen Node (" + a.String() + ").")
+		case len(l) == 0:
+			return offen("Der DNS-Eintrag ist noch nicht da. Nach dem Speichern der Update-URL dauert das wenige Minuten.")
+		}
+		return offen(fmt.Sprintf("Der DNS-Eintrag zeigt noch auf %v statt auf %s. Bitte in wenigen Minuten erneut prüfen.", l, a))
+	case "bruder_dns":
+		if neu.PeerHost == "" {
+			return offen("Noch nicht gekoppelt.")
+		}
+		l, err := k.DNS.AAAA(ctx, neu.PeerHost)
+		if err != nil {
+			return schlecht("Der Name des Bruders lässt sich nicht abfragen: " + err.Error())
+		}
+		a, err := adresse.Gegenstelle(l)
+		if err != nil {
+			return schlecht(err.Error() + ". Bitte deinen Bruder, seinen Schritt „IONOS und Domain“ zu prüfen.")
+		}
+		return ok("Der Node deines Bruders ist unter " + a.String() + " eingetragen.")
+	case "wgport":
+		if neu.WGPort == 0 {
+			return offen("Noch kein Port gewählt.")
+		}
+		n, err := netzapi.Lesen(ctx)
+		if err != nil {
+			return schlecht("Der Netzwerk-Container antwortet nicht. Bitte „docker compose logs netz“ ansehen.")
+		}
+		if n.Eingerichtet && neu.WGPort == e.WGPort {
+			return ok("WireGuard nutzt diesen Port bereits.")
+		}
+		if err := portFrei(neu.WGPort); err != nil {
+			return schlecht(fmt.Sprintf("Der Port %d ist auf diesem Gerät schon belegt. Bitte einen anderen wählen.", neu.WGPort))
+		}
+		return ok("Der Port ist auf diesem Gerät frei. Ob er von außen erreichbar ist, zeigt erst die Verbindung mit deinem Bruder.")
+	case "tunnel":
+		n, err := netzapi.Lesen(ctx)
+		if err != nil {
+			return schlecht("Der Netzwerk-Container antwortet nicht. Bitte „docker compose logs netz“ ansehen.")
+		}
+		if !n.MitGegenst {
+			return offen("Noch nicht gekoppelt.")
+		}
+		if n.Handshake.IsZero() {
+			return offen("Die Gegenstelle antwortet noch nicht. Häufigste Ursache: Portfreigabe im Router fehlt. So geht es bei der FRITZ!Box: Internet > Freigaben > Portfreigaben > Gerät auswählen > Neue Freigabe, Protokoll UDP, Port " + fmt.Sprint(e.WGPort) + ", nur IPv6. Eine Freigabe auf einer der beiden Seiten genügt.")
+		}
+		if _, err := k.fragePeer(ctx); err != nil {
+			return schlecht("Der Tunnel stand schon, aber der Node deines Bruders antwortet gerade nicht. Läuft er?")
+		}
+		return ok("Der Tunnel steht. Letzter Kontakt vor " + time.Since(n.Handshake).Round(time.Second).String() + ".")
+	case "speicher":
+		i := k.L.Untersuchen()
+		switch {
+		case i.Problem != "":
+			return schlecht(i.Problem)
+		case i.SDKarte:
+			return schlecht("Der Speicherort liegt auf einer SD-Karte. Sie verschleißt schnell. Bitte eine SSD oder Festplatte anschließen und BB_SPEICHER in der Datei .env anpassen.")
+		case i.Frei < 10e9:
+			return schlecht(fmt.Sprintf("Es sind nur %d GB frei. Bitte einen größeren Datenträger verwenden.", i.Frei/1e9))
+		case i.System:
+			return Ergebnis{"offen", fmt.Sprintf("%d GB frei. Achtung: Der Ordner liegt auf dem Systemdatenträger. Falls du eine externe Platte nutzen willst, ist sie nicht eingehängt.", i.Frei/1e9)}, nil
+		}
+		return ok(fmt.Sprintf("%d GB frei. Der Datenträger ist geeignet.", i.Frei/1e9))
+	case "zertifikat":
+		b, err := k.Zert.Laden()
+		if err != nil {
+			return offen("Noch kein Zertifikat vorhanden. Das Ausstellen dauert nach dem Eintragen des API-Keys einige Minuten.")
+		}
+		return ok("Zertifikat gültig bis " + b.NotAfter.Format("02.01.2006") + ", ausgestellt von " + b.Issuer.CommonName + ".")
+	case "benachrichtigung":
+		if neu.WebhookURL == "" && neu.SMTPServer == "" {
+			return offen("Noch kein Empfänger eingetragen.")
+		}
+		p := &Knoten{e: neu}
+		if err := p.benachrichtigung("info", "Das ist eine Testnachricht."); err != nil {
+			return schlecht(err.Error())
+		}
+		return ok("Testnachricht gesendet. Bitte prüfen, ob sie angekommen ist.")
+	}
+	return nil, errors.New("unbekannte Prüfung")
+}
+
+func portFrei(p int) error {
+	c, err := net.ListenPacket("udp", fmt.Sprintf(":%d", p))
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}

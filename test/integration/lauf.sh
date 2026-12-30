@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Integrationstest Phase 1: zwei Standorte mit den echten Images.
+# Integrationstest: zwei Standorte mit den echten Images.
 #
 #   Netz A --- Router --- Netz B      "aussen" hängt ebenfalls am Router
 #
@@ -12,21 +12,28 @@ cd "$(dirname "$0")/../.."
 TEIL=${1:-alle}
 if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
   L=$(mktemp -d "${TMPDIR:-/tmp}/bblogs.XXXXXX"); rc=0; declare -A J
-  for t in sperre stoerung standard; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
-  for t in sperre stoerung standard; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
+  # Wellen, damit zwei Kerne und 4 GB RAM reichen
+  for welle in "sperre stoerung standard" "sicherung schutz" "platte wartung"; do
+    for t in $welle; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
+    for t in $welle; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
+  done
   rm -rf "$L"; exit $rc
 fi
 case $TEIL in
   sperre) G=1 ;;
   stoerung) G=2 ;;
   standard) G=3; ABSTAND=60; UEBERGANG=300 ;; # Werte wie in Produktion
-  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard]"; exit 2 ;;
+  sicherung) G=4 ;;
+  schutz) G=5 ;;
+  wartung) G=6 ;;
+  platte) G=7 ;;
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung]"; exit 2 ;;
 esac
 P=bbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/bbtest.XXXXXX"); FEHLER=0
 UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
-PORT=41820; WEB=8443; STATUS=8081; TA=fd00:bb::1; TB=fd00:bb::2
+PORT=41820; WEB=8443; STATUS=8081; 
 
-ok()  { echo "OK   $*"; }
+ok()  { echo "OK   $* (${SECONDS}s)"; }
 bad() { echo "FAIL $*"; FEHLER=$((FEHLER+1)); }
 pruef() { local t=$1; shift; if "$@" >"$T/aus" 2>&1; then ok "$t"; else bad "$t"; sed 's/^/     | /' "$T/aus" | tail -8; fi; }
 nicht() { ! "$@"; }
@@ -43,9 +50,9 @@ start() { docker run -d --label $P --name "$P-$1" "${@:2}" >/dev/null || { bad "
 
 netzwerk() { docker network create --label $P --internal "$@" >/dev/null || exit 1; }
 netzwerk --subnet 172.31.$((240+G)).0/24 $P-infra
-netzwerk --ipv6 --subnet 172.31.$((250+G)).0/28 --subnet 2001:db8:${G}a::/64 --gateway 2001:db8:${G}a::fff $P-a
-netzwerk --ipv6 --subnet 172.31.$((250+G)).16/28 --subnet 2001:db8:${G}b::/64 --gateway 2001:db8:${G}b::fff $P-b
-netzwerk --ipv6 --subnet 172.31.$((250+G)).32/28 --subnet 2001:db8:${G}f::/64 --gateway 2001:db8:${G}f::fff $P-aussen
+netzwerk --ipv6 --subnet 172.31.$((230+G)).0/28 --subnet 2001:db8:${G}a::/64 --gateway 2001:db8:${G}a::fff $P-a
+netzwerk --ipv6 --subnet 172.31.$((230+G)).16/28 --subnet 2001:db8:${G}b::/64 --gateway 2001:db8:${G}b::fff $P-b
+netzwerk --ipv6 --subnet 172.31.$((230+G)).32/28 --subnet 2001:db8:${G}f::/64 --gateway 2001:db8:${G}f::fff $P-aussen
 
 V6=(--sysctl net.ipv6.conf.all.disable_ipv6=0 --cap-add NET_ADMIN --dns 172.31.$((240+G)).2)
 start fakes --network $P-infra --ip 172.31.$((240+G)).2 -e FAKE_IP=172.31.$((240+G)).2 -e PEBBLE_IP=172.31.$((240+G)).3 bruderbackup-fakes:dev
@@ -54,7 +61,7 @@ start pebble --network $P-infra --ip 172.31.$((240+G)).3 -e PEBBLE_VA_NOSLEEP=1 
 start router "${V6[@]}" --network $P-aussen --ip6 2001:db8:${G}f::1 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
 docker network connect --ip6 2001:db8:${G}a::1 $P-a $P-router; docker network connect --ip6 2001:db8:${G}b::1 $P-b $P-router
 start aussen "${V6[@]}" --network $P-aussen --ip6 2001:db8:${G}f::66 bruderbackup-werkzeug:dev
-start geraet "${V6[@]}" --network $P-a --ip6 2001:db8:${G}a::20 bruderbackup-werkzeug:dev
+start geraet "${V6[@]}" --network $P-a --ip6 2001:db8:${G}a::20 -e BB_AGENT_TAKT=2s -e SSL_CERT_FILE=/ca.pem bruderbackup-geraet:dev
 start wirt-a "${V6[@]}" --network $P-a --ip6 2001:db8:${G}a::10 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
 start wirt-b "${V6[@]}" --network $P-b --ip6 2001:db8:${G}b::10 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
 for s in a b; do docker network connect $P-infra $P-wirt-$s; done
@@ -69,24 +76,36 @@ fake() { in_ router true; docker exec $P-werk curl -sf "http://172.31.$((240+G))
 start werk --network $P-infra bruderbackup-werkzeug:dev
 
 HART=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
-for s in a b; do for v in state config sock; do docker volume create --label $P $P-$v-$s >/dev/null; done; done
-schluessel() { docker run --rm --label $P "${HART[@]}" -v $P-state-$1:/state bruderbackup-netz:dev schluessel; }
-KA=$(schluessel a); KB=$(schluessel b); PSK=$(docker run --rm --label $P "${HART[@]}" bruderbackup-netz:dev psk)
-netz() { # standort iface eigene_tunneladr andere key
-  start netz-$1 "${HART[@]}" --cap-add NET_ADMIN --network container:$P-wirt-$1 -v $P-state-$1:/state -v $P-sock-$1:/run/bb \
-    -e BB_LAN_IF=$2 -e BB_WG_PORT=$PORT -e BB_PEER_WG_PORT=$PORT -e BB_TUNNEL_ADDR=$3 -e BB_PEER_TUNNEL_ADDR=$4 \
-    -e BB_PEER_PUBLIC_KEY=$5 -e BB_PSK=$PSK -e BB_ALTE_ADRESSE=${UEBERGANG}s bruderbackup-netz:dev
+for s in a b; do for v in state config sock daten; do docker volume create --label $P $P-$v-$s >/dev/null; done; done
+netz() { # standort iface
+  start netz-$1 "${HART[@]}" --cap-add NET_ADMIN --network container:$P-wirt-$1 -v $P-state-$1:/state -v $P-sock-$1:/run/bb -e BB_LAN_IF=$2 bruderbackup-netz:dev
 }
-node() { # standort iface eigene andere domain bruderdomain
-  start node-$1 "${HART[@]}" --tmpfs /tmp:mode=1777 --network container:$P-wirt-$1 -v $P-config-$1:/config -v $P-sock-$1:/run/bb \
+DATEN_a=(-v $P-daten-a:/daten); DATEN_b=(-v $P-daten-b:/daten)
+node() { # standort iface domain
+  local -n daten=DATEN_$1
+  start node-$1 "${HART[@]}" --tmpfs /tmp:mode=1777 --network container:$P-wirt-$1 -v $P-config-$1:/config -v $P-sock-$1:/run/bb "${daten[@]}" \
     -v "$T/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CURL_CA_BUNDLE=/ca.pem \
-    -e BB_LAN_IF=$2 -e BB_TUNNEL_ADDR=$3 -e BB_PEER_TUNNEL_ADDR=$4 -e BB_DOMAIN=$5 -e BB_HOSTNAME=node.$5 -e BB_PEER_HOSTNAME=node.$6 \
-    -e BB_DNS_ABSTAND=${ABSTAND}s -e "BB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1" \
+    -e BB_LAN_IF=$2 -e BB_NAME=Haus-$1 -e BB_DOMAIN=$3 -e BB_HOSTNAME=node.$3 -e BB_WG_PORT=$PORT \
+    -e BB_DNS_ABSTAND=$ABSTAND -e BB_ALTE_ADRESSE=$UEBERGANG -e "BB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1" \
     -e BB_IONOS_PREFIX=prefix-$1 -e BB_IONOS_SECRET=secret-$1 \
     -e BB_ACME_SERVER=https://pebble:14000/dir -e BB_ACME_DNS_WARTEN=1 bruderbackup-node:dev
 }
-netz a "$IFA" $TA $TB "$KB"; netz b "$IFB" $TB $TA "$KA"
-node a "$IFA" $TA $TB example.com example.org; node b "$IFB" $TB $TA example.org example.com
+api() { in_ node-$1 node api "${@:2}"; } # standort methode pfad [json]
+feld() { docker exec -i $P-geraet jq -r "$1"; }
+netz a "$IFA"; netz b "$IFB"; node a "$IFA" example.com; node b "$IFB" example.org
+
+echo "== Einrichtung und Kopplung"
+pruef "beide Nodes starten ohne Tunnel-Angaben" sh -c "for s in a b; do i=0; until docker exec $P-node-\$s node api GET /api/einstellungen >/dev/null 2>&1; do i=\$((i+1)); [ \$i -lt 60 ] || exit 1; sleep .5; done; done"
+for s in a b; do api $s POST /api/speicher >/dev/null || bad "Speicher $s"; done
+koppeln() {
+  local ein ant ca cb
+  ein=$(api a POST /api/bruder/einladung) && ant=$(api b POST /api/bruder/annehmen "$ein") && api a POST /api/bruder/abschliessen "$ant" || return 1
+  ca=$(api a GET /api/status | feld .bruder.code); cb=$(api b GET /api/status | feld .bruder.code)
+  echo "Prüfcodes: $ca $cb"; [ -n "$ca" ] && [ "$ca" = "$cb" ]
+}
+pruef "Kopplung über Einladung und Antwort, beide zeigen denselben Prüfcode" koppeln
+KA=$(in_ netz-a netz schluessel); PSK=$(in_ netz-a cat /state/psk)
+TA=$(api a GET /api/einstellungen | feld .werte.tunnel); TB=$(api a GET /api/einstellungen | feld .werte.peer_tunnel)
 
 status_ab() { in_ wirt-a curl -sf -m 2 "http://[$TB]:$STATUS/v1/status"; }
 status_ba() { in_ wirt-b curl -sf -m 2 "http://[$TA]:$STATUS/v1/status"; }
@@ -96,6 +115,7 @@ gestiegen() { local v; v=$(wert "$1"); shift; "$@" >/dev/null 2>&1; sleep .3; [ 
 sende() { in_ "$1" sh -c "for i in 1 2 3; do echo x | socat -u - 'UDP6-SENDTO:[$2]:$PORT'; done"; }
 
 echo "== Verbindungsaufbau"
+docker cp "$T/ca.pem" $P-geraet:/ca.pem >/dev/null 2>&1
 pruef "Tunnel steht, beide Adressen kamen per DynDNS und DNS" warte $((ABSTAND+60)) beide
 fake liste >"$T/liste"
 pruef "DynDNS hat beide AAAA-Einträge gesetzt" sh -c "grep -q 'node.example.com AAAA 2001:db8:${G}a::10' $T/liste && grep -q 'node.example.org AAAA 2001:db8:${G}b::10' $T/liste"
@@ -160,7 +180,7 @@ pruef "Neustart von netz bei DNS-Ausfall: letzte Adresse bekannt, Tunnel steht w
 docker unpause $P-fakes >/dev/null
 fi
 
-if [ $TEIL != sperre ]; then
+if [ $TEIL = stoerung ] || [ $TEIL = standard ]; then
 echo "== Adresswechsel an beiden Standorten zugleich"
 wechsel() { # standort iface
   in_ router sh -c "ip -6 addr add 2001:db8:${G}${1}1::1/64 dev \$(ip -o -6 addr | awk '/2001:db8:${G}$1::1\//{print \$2}')"
@@ -175,6 +195,8 @@ sleep "$UEBERGANG"
 pruef "alte Adresse ist nach der Übergangszeit gesperrt" sh -c "docker exec $P-netz-a nft list set inet bruderbackup gegenstelle | grep -q '2001:db8:${G}b1::10' && ! docker exec $P-netz-a nft list set inet bruderbackup gegenstelle | grep -q '2001:db8:${G}b::10'"
 fi
 fi
+
+case $TEIL in sicherung|schutz|wartung|platte) . test/integration/kern.sh ;; esac
 
 echo "== Diagnose, Rechte, Geheimnisse"
 in_ node-a node diagnose >"$T/diag" 2>&1; sed 's/^/     /' "$T/diag"

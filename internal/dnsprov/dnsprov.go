@@ -3,6 +3,7 @@ package dnsprov
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -75,4 +76,40 @@ func (i Ionos) ACME() (string, []string, bool) {
 		return "", nil, false
 	}
 	return "dns_ionos", []string{"IONOS_PREFIX=" + i.Prefix, "IONOS_SECRET=" + i.Secret}, true
+}
+
+// Zonen listet die Domains, auf die der API-Key Zugriff hat.
+func (i Ionos) Zonen(ctx context.Context) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.hosting.ionos.com/dns/v1/zones", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-API-Key", i.Prefix+"."+i.Secret)
+	req.Header.Set("Accept", "application/json")
+	c := i.Client
+	if c == nil {
+		c = &http.Client{Timeout: 20 * time.Second}
+	}
+	r, err := c.Do(req)
+	if err != nil {
+		return nil, errors.New("IONOS ist nicht erreichbar. Bitte Internetverbindung prüfen und erneut versuchen")
+	}
+	defer r.Body.Close()
+	switch {
+	case r.StatusCode == http.StatusUnauthorized || r.StatusCode == http.StatusForbidden:
+		return nil, errors.New("IONOS lehnt den API-Key ab. Bitte Prefix und Secret neu kopieren oder im Developer Portal einen neuen Key erzeugen")
+	case r.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("IONOS hat eine Störung (HTTP %d). Bitte später erneut versuchen", r.StatusCode)
+	}
+	var z []struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&z); err != nil {
+		return nil, errors.New("Unerwartete Antwort von IONOS")
+	}
+	var l []string
+	for _, x := range z {
+		l = append(l, x.Name)
+	}
+	return l, nil
 }

@@ -11,3 +11,9 @@ auftrag*
 /dist/
 node_modules/
 prototype/weiterleitung/weiterleitung
+web/dist/*
+web/agent/dist/*
+!web/dist/.gitkeep
+!web/agent/dist/.gitkeep
+node_modules/
+/ausgabe/

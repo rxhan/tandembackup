@@ -5,3 +5,4 @@
 !internal
 !test/integration/fakes
 !test/integration/*.pem
+!web

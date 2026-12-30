@@ -1,4 +1,4 @@
-// Package config liest und prüft die Einstellungen aus Umgebungsvariablen.
+// Package config beschreibt und prüft die Einstellungen eines Nodes.
 package config
 
 import (
@@ -8,218 +8,283 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
-// Netz sind die Einstellungen des Netzwerk-Containers.
-type Netz struct {
-	LanIf       string
-	WGPort      uint16
-	PeerPort    uint16
-	WebPort     uint16
-	StatusPort  uint16
-	MTU         int
-	Tunnel      netip.Addr
-	PeerTunnel  netip.Addr
-	PeerKey     string
-	PSK         string
-	Uebergang   time.Duration
-	MitGegenst  bool
-	HeimnetzAkt time.Duration
+// Einstellungen liegen in der Datenbank. Eine gesetzte Umgebungsvariable (Tag
+// env) hat Vorrang. Felder mit geheim:"1" zeigt die Oberfläche nur maskiert.
+type Einstellungen struct {
+	Name       string `json:"name" env:"BB_NAME"`
+	Domain     string `json:"domain" env:"BB_DOMAIN"`
+	Hostname   string `json:"hostname" env:"BB_HOSTNAME"`
+	WGPort     int    `json:"wg_port" env:"BB_WG_PORT"`
+	WGMTU      int    `json:"wg_mtu" env:"BB_WG_MTU"`
+	Tunnel     string `json:"tunnel" env:"BB_TUNNEL_ADDR"`
+	PeerTunnel string `json:"peer_tunnel" env:"BB_PEER_TUNNEL_ADDR"`
+	PeerName   string `json:"peer_name"`
+	PeerHost   string `json:"peer_hostname" env:"BB_PEER_HOSTNAME"`
+	PeerPort   int    `json:"peer_port" env:"BB_PEER_WG_PORT"`
+	PeerKey    string `json:"peer_key" env:"BB_PEER_PUBLIC_KEY"`
+	PSK        string `json:"psk" env:"BB_PSK" geheim:"1"`
+
+	DynDNSURL     string `json:"dyndns_url" env:"BB_DYNDNS_URL" geheim:"1"`
+	IonosPrefix   string `json:"ionos_prefix" env:"BB_IONOS_PREFIX" geheim:"1"`
+	IonosSecret   string `json:"ionos_secret" env:"BB_IONOS_SECRET" geheim:"1"`
+	ACMEServer    string `json:"acme_server" env:"BB_ACME_SERVER"`
+	ACMEWarten    int    `json:"acme_warten" env:"BB_ACME_DNS_WARTEN"`
+	DNSAbstand    int    `json:"dns_abstand" env:"BB_DNS_ABSTAND"`
+	AlteAdresse   int    `json:"alte_adresse" env:"BB_ALTE_ADRESSE"`
+	GastToken     string `json:"gast_token" geheim:"1"`      // damit melden wir uns beim Bruder an
+	GastTokenHash string `json:"gast_token_hash" geheim:"1"` // damit prüfen wir den Bruder
+
+	GastLimitGB     int    `json:"gast_limit_gb" env:"BB_GAST_LIMIT_GB"`
+	RueckfallTage   int    `json:"rueckfall_tage" env:"BB_RUECKFALL_TAGE"`
+	WartungStunde   int    `json:"wartung_stunde" env:"BB_WARTUNG_STUNDE"`
+	WartungTage     int    `json:"wartung_tage" env:"BB_WARTUNG_TAGE"`
+	Aufbewahrung    string `json:"aufbewahrung" env:"BB_AUFBEWAHRUNG"`
+	WarnStunden     int    `json:"warn_stunden" env:"BB_WARN_STUNDEN"`
+	BandbreiteTag   int    `json:"bandbreite_tag"`   // KiB/s, 0 = unbegrenzt
+	BandbreiteNacht int    `json:"bandbreite_nacht"` // KiB/s, 0 = unbegrenzt
+	TagVon          int    `json:"tag_von"`
+	TagBis          int    `json:"tag_bis"`
+
+	SMTPServer      string `json:"smtp_server" env:"BB_SMTP_SERVER"`
+	SMTPNutzer      string `json:"smtp_nutzer" env:"BB_SMTP_NUTZER"`
+	SMTPPasswort    string `json:"smtp_passwort" env:"BB_SMTP_PASSWORT" geheim:"1"`
+	MailVon         string `json:"mail_von" env:"BB_MAIL_VON"`
+	MailAn          string `json:"mail_an" env:"BB_MAIL_AN"`
+	WebhookURL      string `json:"webhook_url" env:"BB_WEBHOOK_URL" geheim:"1"`
+	UpdateHinweis   bool   `json:"update_hinweis" env:"BB_UPDATE_HINWEIS"`
+	AssistentFertig bool   `json:"assistent_fertig"`
 }
 
-// Node sind die Einstellungen des Haupt-Containers.
-type Node struct {
-	LanIf       string
-	Hostname    string
-	Domain      string
-	PeerHost    string
-	WebPort     uint16
-	StatusPort  uint16
-	Tunnel      netip.Addr
-	PeerTunnel  netip.Addr
-	DNSAbstand  time.Duration
-	DynDNSURL   string
-	IonosPrefix string
-	IonosSecret string
-	ACMEServer  string
-	DNSWarten   int
+// Standard liefert sinnvolle Vorgaben.
+func Standard() Einstellungen {
+	return Einstellungen{WGMTU: 1400, ACMEServer: "letsencrypt_test", ACMEWarten: 120, DNSAbstand: 60, AlteAdresse: 300,
+		GastLimitGB: 500, RueckfallTage: 14, WartungStunde: 4, WartungTage: 7, Aufbewahrung: "1y", WarnStunden: 72,
+		TagVon: 7, TagBis: 23, UpdateHinweis: true}
 }
 
-type leser struct{ fehler []error }
-
-func (l *leser) schlecht(name, text string) {
-	l.fehler = append(l.fehler, fmt.Errorf("%s: %s", name, text))
-}
-
-func text(name, standard string) string {
-	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
-		return v
+// AusUmgebung überschreibt Werte mit gesetzten Umgebungsvariablen und nennt
+// die betroffenen Felder, damit die Oberfläche sie als „fest vorgegeben“ zeigt.
+func (e *Einstellungen) AusUmgebung() (fest []string, err error) {
+	v := reflect.ValueOf(e).Elem()
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		s := strings.TrimSpace(os.Getenv(f.Tag.Get("env")))
+		if f.Tag.Get("env") == "" || s == "" {
+			continue
+		}
+		fest = append(fest, f.Tag.Get("json"))
+		switch f.Type.Kind() {
+		case reflect.String:
+			v.Field(i).SetString(s)
+		case reflect.Int:
+			n, e := strconv.Atoi(s)
+			if e != nil {
+				err = errors.Join(err, fmt.Errorf("%s: muss eine Zahl sein", f.Tag.Get("env")))
+				continue
+			}
+			v.Field(i).SetInt(int64(n))
+		case reflect.Bool:
+			v.Field(i).SetBool(s == "1" || s == "true" || s == "ja")
+		}
 	}
-	return standard
+	return fest, err
 }
 
-func (l *leser) zahl(name string, standard, min, max int) int {
-	v := text(name, "")
-	if v == "" {
-		return standard
+// Maske ersetzt Geheimnisse für die Anzeige.
+const Maske = "••••••••"
+
+// Maskiert liefert eine Kopie ohne Geheimnisse.
+func (e Einstellungen) Maskiert() Einstellungen {
+	v := reflect.ValueOf(&e).Elem()
+	for i := range v.NumField() {
+		if v.Type().Field(i).Tag.Get("geheim") != "" && v.Field(i).String() != "" {
+			v.Field(i).SetString(Maske)
+		}
 	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < min || n > max {
-		l.schlecht(name, fmt.Sprintf("muss eine Zahl von %d bis %d sein", min, max))
-		return standard
-	}
-	return n
+	return e
 }
 
-func (l *leser) port(name string, standard int) uint16 {
-	return uint16(l.zahl(name, standard, 1024, 65535)) //nolint:gosec // Bereich geprüft
+// Uebernehmen ersetzt in neu jede Maske durch den bisherigen Wert.
+func (e Einstellungen) Uebernehmen(neu *Einstellungen) {
+	a, n := reflect.ValueOf(e), reflect.ValueOf(neu).Elem()
+	for i := range n.NumField() {
+		if n.Type().Field(i).Tag.Get("geheim") != "" && n.Field(i).String() == Maske {
+			n.Field(i).Set(a.Field(i))
+		}
+	}
 }
 
-func (l *leser) dauer(name string, standard, min time.Duration) time.Duration {
-	v := text(name, "")
-	if v == "" {
-		return standard
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d < min {
-		l.schlecht(name, fmt.Sprintf("muss eine Dauer ab %s sein, z. B. 60s oder 5m", min))
-		return standard
-	}
-	return d
-}
-
-func (l *leser) ula(name string) netip.Addr {
-	a, err := netip.ParseAddr(text(name, ""))
-	if err != nil || !a.Is6() || a.Zone() != "" || !netip.MustParsePrefix("fc00::/7").Contains(a) {
-		l.schlecht(name, "muss eine private IPv6-Adresse (ULA) sein, z. B. fd12:3456:789a::1")
-	}
-	return a
-}
-
-var schnittstelleRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
-
-func (l *leser) schnittstelle() string {
-	v := text("BB_LAN_IF", "")
-	if v != "" && !schnittstelleRE.MatchString(v) {
-		l.schlecht("BB_LAN_IF", "ist kein gültiger Schnittstellenname, z. B. eth0")
-	}
-	return v
-}
+var (
+	labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	dauerRE = regexp.MustCompile(`^([1-9][0-9]{0,3}y)?([1-9][0-9]{0,3}m)?([1-9][0-9]{0,3}d)?([1-9][0-9]{0,3}h)?$`)
+	nameRE  = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$`)
+)
 
 // Schluessel prüft einen WireGuard-Schlüssel (32 Byte, Base64).
 func Schluessel(s string) error {
 	b, err := base64.StdEncoding.Strict().DecodeString(s)
 	if err != nil || len(b) != 32 {
-		return errors.New("ist kein gültiger WireGuard-Schlüssel (44 Zeichen, endet auf =)")
+		return errors.New("Das ist kein gültiger WireGuard-Schlüssel. Er hat 44 Zeichen und endet auf =.")
 	}
 	return nil
 }
-
-var labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Hostname prüft einen vollständigen DNS-Namen.
 func Hostname(s string) error {
 	teile := strings.Split(s, ".")
-	if len(s) > 253 || len(teile) < 2 {
-		return errors.New("ist kein vollständiger Name, z. B. node.example.com")
-	}
+	ok := len(s) <= 253 && len(teile) >= 2
 	for _, t := range teile {
-		if !labelRE.MatchString(t) {
-			return errors.New("ist kein gültiger Name, z. B. node.example.com")
-		}
+		ok = ok && labelRE.MatchString(t)
+	}
+	if !ok {
+		return errors.New("Bitte den vollständigen Namen eingeben, z. B. node.example.com.")
 	}
 	return nil
 }
 
-func (l *leser) tunnel() (a, b netip.Addr) {
-	a, b = l.ula("BB_TUNNEL_ADDR"), l.ula("BB_PEER_TUNNEL_ADDR")
-	if a.IsValid() && a == b {
-		l.schlecht("BB_PEER_TUNNEL_ADDR", "muss sich von BB_TUNNEL_ADDR unterscheiden")
+// Anzeigename prüft Namen von Nodes, Geräten und Plänen.
+func Anzeigename(s string) error {
+	if !nameRE.MatchString(s) {
+		return errors.New("Bitte 1 bis 40 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- oder Unterstrich.")
 	}
-	return a, b
+	return nil
 }
 
-// LadeNetz liest die Einstellungen des Netzwerk-Containers.
-func LadeNetz() (Netz, error) {
-	l := &leser{}
-	n := Netz{
-		LanIf:       l.schnittstelle(),
-		WGPort:      l.port("BB_WG_PORT", 0),
-		PeerPort:    l.port("BB_PEER_WG_PORT", 0),
-		WebPort:     l.port("BB_WEB_PORT", 8443),
-		StatusPort:  l.port("BB_STATUS_PORT", 8081),
-		MTU:         l.zahl("BB_WG_MTU", 1400, 1280, 1420),
-		PeerKey:     text("BB_PEER_PUBLIC_KEY", ""),
-		PSK:         text("BB_PSK", ""),
-		Uebergang:   l.dauer("BB_ALTE_ADRESSE", 5*time.Minute, time.Second),
-		HeimnetzAkt: 10 * time.Second,
-	}
-	n.Tunnel, n.PeerTunnel = l.tunnel()
-	if n.WGPort == 0 {
-		l.schlecht("BB_WG_PORT", "fehlt. Bitte einen zufälligen Port zwischen 20000 und 60000 eintragen")
-	}
-	if n.PeerKey != "" || n.PSK != "" {
-		n.MitGegenst = true
-		if err := Schluessel(n.PeerKey); err != nil {
-			l.schlecht("BB_PEER_PUBLIC_KEY", err.Error())
-		}
-		if err := Schluessel(n.PSK); err != nil {
-			l.schlecht("BB_PSK", err.Error())
-		}
-		if n.PeerPort == 0 {
-			l.schlecht("BB_PEER_WG_PORT", "fehlt. Diesen Port nennt dir dein Bruder")
-		}
-	}
-	return n, errors.Join(l.fehler...)
+func ula(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is6() && a.Zone() == "" && netip.MustParsePrefix("fc00::/7").Contains(a)
 }
 
-// LadeNode liest die Einstellungen des Haupt-Containers.
-func LadeNode() (Node, error) {
-	l := &leser{}
-	n := Node{
-		LanIf:       l.schnittstelle(),
-		Hostname:    strings.ToLower(text("BB_HOSTNAME", "")),
-		Domain:      strings.ToLower(text("BB_DOMAIN", "")),
-		PeerHost:    strings.ToLower(text("BB_PEER_HOSTNAME", "")),
-		WebPort:     l.port("BB_WEB_PORT", 8443),
-		StatusPort:  l.port("BB_STATUS_PORT", 8081),
-		DNSAbstand:  l.dauer("BB_DNS_ABSTAND", time.Minute, 5*time.Second),
-		DynDNSURL:   text("BB_DYNDNS_URL", ""),
-		IonosPrefix: text("BB_IONOS_PREFIX", ""),
-		IonosSecret: text("BB_IONOS_SECRET", ""),
-		ACMEServer:  text("BB_ACME_SERVER", "letsencrypt_test"),
-		DNSWarten:   l.zahl("BB_ACME_DNS_WARTEN", 120, 1, 900),
-	}
-	n.Tunnel, n.PeerTunnel = l.tunnel()
-	if err := Hostname(n.Hostname); err != nil {
-		l.schlecht("BB_HOSTNAME", err.Error())
-	}
-	if err := Hostname(n.Domain); err != nil {
-		l.schlecht("BB_DOMAIN", err.Error())
-	} else if _, rest, _ := strings.Cut(n.Hostname, "."); rest != n.Domain {
-		l.schlecht("BB_HOSTNAME", "muss genau eine Ebene unter BB_DOMAIN liegen, damit das Wildcard-Zertifikat passt")
-	}
-	if n.PeerHost != "" {
-		if err := Hostname(n.PeerHost); err != nil {
-			l.schlecht("BB_PEER_HOSTNAME", err.Error())
-		} else if n.PeerHost == n.Hostname {
-			l.schlecht("BB_PEER_HOSTNAME", "ist der eigene Name. Hier gehört der Name deines Bruders hin")
+// Pruefen prüft das Format. Leere Felder sind erlaubt, solange der Assistent
+// noch nicht so weit ist. Der Schlüssel der Ergebnisse ist der JSON-Name.
+// Geheime Werte kommen in keiner Meldung vor.
+func (e Einstellungen) Pruefen() map[string]string {
+	f := map[string]string{}
+	bereich := func(name string, w, min, max int) {
+		if w < min || w > max {
+			f[name] = fmt.Sprintf("Bitte eine Zahl von %d bis %d eingeben.", min, max)
 		}
 	}
-	if n.DynDNSURL != "" {
-		// Den Wert nie in die Meldung aufnehmen, er ist geheim.
-		if u, err := url.Parse(n.DynDNSURL); err != nil || u.Scheme != "https" || u.Host == "" {
-			l.schlecht("BB_DYNDNS_URL", "muss die vollständige Update-URL von IONOS sein und mit https:// beginnen")
-		} else if h := u.Hostname(); h != "ionos.com" && !strings.HasSuffix(h, ".ionos.com") {
-			l.schlecht("BB_DYNDNS_URL", "zeigt nicht auf ionos.com")
+	host := func(name, w string) {
+		if w != "" {
+			if err := Hostname(w); err != nil {
+				f[name] = err.Error()
+			}
 		}
 	}
-	if (n.IonosPrefix == "") != (n.IonosSecret == "") {
-		l.schlecht("BB_IONOS_PREFIX/BB_IONOS_SECRET", "bitte beide Teile des API-Keys eintragen oder keinen")
+	if e.Name != "" {
+		if err := Anzeigename(e.Name); err != nil {
+			f["name"] = err.Error()
+		}
 	}
-	return n, errors.Join(l.fehler...)
+	host("domain", e.Domain)
+	host("hostname", e.Hostname)
+	host("peer_hostname", e.PeerHost)
+	if f["domain"] == "" && f["hostname"] == "" && e.Hostname != "" {
+		if _, rest, _ := strings.Cut(e.Hostname, "."); rest != e.Domain {
+			f["hostname"] = "Der Name muss genau eine Ebene unter deiner Domain liegen, z. B. node.example.com bei example.com. Sonst passt das Zertifikat nicht."
+		}
+	}
+	if e.PeerHost != "" && e.PeerHost == e.Hostname {
+		f["peer_hostname"] = "Das ist dein eigener Name. Hier gehört der Name deines Bruders hin."
+	}
+	if e.WGPort != 0 {
+		bereich("wg_port", e.WGPort, 1024, 65535)
+	}
+	if e.PeerPort != 0 {
+		bereich("peer_port", e.PeerPort, 1024, 65535)
+	}
+	bereich("wg_mtu", e.WGMTU, 1280, 1420)
+	bereich("acme_warten", e.ACMEWarten, 1, 900)
+	bereich("dns_abstand", e.DNSAbstand, 5, 3600)
+	bereich("alte_adresse", e.AlteAdresse, 1, 3600)
+	bereich("gast_limit_gb", e.GastLimitGB, 0, 1_000_000)
+	bereich("rueckfall_tage", e.RueckfallTage, 1, 365)
+	bereich("wartung_stunde", e.WartungStunde, 0, 23)
+	bereich("wartung_tage", e.WartungTage, 1, 90)
+	bereich("warn_stunden", e.WarnStunden, 1, 8760)
+	bereich("bandbreite_tag", e.BandbreiteTag, 0, 10_000_000)
+	bereich("bandbreite_nacht", e.BandbreiteNacht, 0, 10_000_000)
+	bereich("tag_von", e.TagVon, 0, 23)
+	bereich("tag_bis", e.TagBis, 0, 23)
+	for name, w := range map[string]string{"tunnel": e.Tunnel, "peer_tunnel": e.PeerTunnel} {
+		if w != "" && !ula(w) {
+			f[name] = "Bitte eine private IPv6-Adresse (ULA) eingeben, z. B. fd12:3456:789a::1."
+		}
+	}
+	if e.Tunnel != "" && e.Tunnel == e.PeerTunnel {
+		f["peer_tunnel"] = "Beide Tunneladressen sind gleich. Sie müssen sich unterscheiden."
+	}
+	for name, w := range map[string]string{"peer_key": e.PeerKey, "psk": e.PSK} {
+		if w != "" {
+			if err := Schluessel(w); err != nil {
+				f[name] = err.Error()
+			}
+		}
+	}
+	if e.Aufbewahrung == "" || !dauerRE.MatchString(e.Aufbewahrung) {
+		f["aufbewahrung"] = "Bitte eine Dauer eingeben, z. B. 1y für ein Jahr, 6m für sechs Monate oder 90d für 90 Tage."
+	}
+	if e.DynDNSURL != "" {
+		if u, err := url.Parse(e.DynDNSURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			f["dyndns_url"] = "Bitte die vollständige Update-URL von IONOS einfügen. Sie beginnt mit https://."
+		} else if h := u.Hostname(); !strings.HasSuffix(h, ".ionos.com") {
+			f["dyndns_url"] = "Diese Adresse gehört nicht zu ionos.com. Bitte die Update-URL aus dem IONOS Developer Portal kopieren."
+		}
+	}
+	if (e.IonosPrefix == "") != (e.IonosSecret == "") {
+		f["ionos_secret"] = "Der API-Key besteht aus zwei Teilen, Prefix und Secret. Bitte beide eintragen."
+	}
+	if e.WebhookURL != "" {
+		if u, err := url.Parse(e.WebhookURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			f["webhook_url"] = "Bitte eine vollständige Adresse eingeben, z. B. https://ntfy.sh/mein-thema."
+		}
+	}
+	if e.SMTPServer != "" {
+		if h, p, ok := strings.Cut(e.SMTPServer, ":"); !ok || h == "" || p == "" {
+			f["smtp_server"] = "Bitte Server und Port eingeben, z. B. smtp.example.com:587."
+		}
+		if !strings.Contains(e.MailVon, "@") {
+			f["mail_von"] = "Bitte eine E-Mail-Adresse eingeben."
+		}
+		if !strings.Contains(e.MailAn, "@") {
+			f["mail_an"] = "Bitte eine E-Mail-Adresse eingeben."
+		}
+	}
+	return f
+}
+
+// Gekoppelt meldet, ob alle Angaben für den Tunnel da sind.
+func (e Einstellungen) Gekoppelt() bool {
+	return e.WGPort != 0 && e.PeerPort != 0 && e.Tunnel != "" && e.PeerTunnel != "" && e.PeerKey != "" && e.PSK != "" && e.PeerHost != ""
+}
+
+// Port liest einen Port aus der Umgebung.
+func Port(name string, standard int) (uint16, error) {
+	s := os.Getenv(name)
+	if s == "" {
+		return uint16(standard), nil //nolint:gosec // feste Werte
+	}
+	n, err := strconv.ParseUint(s, 10, 16)
+	if err != nil || n < 1024 {
+		return 0, fmt.Errorf("%s: muss eine Zahl von 1024 bis 65535 sein", name)
+	}
+	return uint16(n), nil
+}
+
+var schnittstelleRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
+
+// LanIf liest den Namen der Schnittstelle zum Heimnetz.
+func LanIf() (string, error) {
+	s := os.Getenv("BB_LAN_IF")
+	if s != "" && !schnittstelleRE.MatchString(s) {
+		return "", errors.New("BB_LAN_IF: kein gültiger Schnittstellenname, z. B. eth0")
+	}
+	return s, nil
 }

@@ -42,6 +42,16 @@ func Faellig(von, bis, jetzt time.Time) bool {
 	return jetzt.After(von.Add(bis.Sub(von) * 2 / 3))
 }
 
+// Einstellen übernimmt geänderte Zugangsdaten vor dem nächsten Erneuern.
+func (v *Verwalter) Einstellen(domain, server string, warten int, a dnsprov.Anbieter) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.Domain != domain {
+		v.aktuell, v.ersatz = nil, nil
+	}
+	v.Domain, v.Server, v.DNSWarten, v.Anbieter = domain, server, warten, a
+}
+
 // Laden liest ein vorhandenes Zertifikat vom Datenträger.
 func (v *Verwalter) Laden() (*x509.Certificate, error) {
 	c, err := tls.LoadX509KeyPair(v.kette(), v.schluessel())
@@ -108,7 +118,7 @@ func (v *Verwalter) Liefern(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			return nil, err
 		}
 		t := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "BruderBackup vorläufig"},
-			DNSNames: []string{"*." + v.Domain}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().AddDate(1, 0, 0)}
+			DNSNames: []string{"*." + v.Domain, "localhost"}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().AddDate(1, 0, 0)}
 		der, err := x509.CreateCertificate(rand.Reader, t, t, &k.PublicKey, k)
 		if err != nil {
 			return nil, err

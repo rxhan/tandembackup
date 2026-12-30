@@ -5,6 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd cmd
 COPY internal internal
+COPY web web
 ARG TARGETOS TARGETARCH VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/...
 
@@ -15,6 +16,15 @@ RUN wget -qO /a.tgz "https://github.com/acmesh-official/acme.sh/archive/refs/tag
  && mkdir -p /opt/acme.sh/dnsapi && tar xzf /a.tgz -C /tmp \
  && cd "/tmp/acme.sh-$ACME_VERSION" && cp acme.sh LICENSE.md /opt/acme.sh/ && cp dnsapi/dns_ionos.sh /opt/acme.sh/dnsapi/ \
  && chmod 755 /opt/acme.sh/acme.sh
+
+FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS restserver
+ARG TARGETARCH REST_VERSION=0.15.0
+ARG REST_SHA256_amd64=822e3d7211077305ec358a8c6548ef46307ae53f71bc6a4a6da72ac53e35e007
+ARG REST_SHA256_arm64=1ed250ee1cc6229ca0d22085616292233d9714d4820bf5e4c37e1b29fc4de8ea
+RUN case "$TARGETARCH" in amd64) S=$REST_SHA256_amd64 ;; arm64) S=$REST_SHA256_arm64 ;; *) echo "nicht unterstützt: $TARGETARCH"; exit 1 ;; esac \
+ && N="rest-server_${REST_VERSION}_linux_$TARGETARCH" \
+ && wget -qO /r.tgz "https://github.com/restic/rest-server/releases/download/v$REST_VERSION/$N.tar.gz" \
+ && echo "$S  /r.tgz" | sha256sum -c - && mkdir /out && tar xzf /r.tgz -C /out --strip-components 1
 
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS netz
 RUN apk add --no-cache iproute2-minimal nftables wireguard-tools-wg \
@@ -27,8 +37,10 @@ HEALTHCHECK --interval=30s --timeout=6s --start-period=20s --start-interval=1s C
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS node
 RUN apk add --no-cache ca-certificates curl openssl tzdata \
  && adduser -D -H -u 10001 bb && mkdir -p /run/bb /config && chown 0:10001 /run/bb && chmod 770 /run/bb \
- && chown 10001:10001 /config && chmod 700 /config
+ && mkdir /daten && chown 10001:10001 /config /daten && chmod 700 /config /daten
 COPY --from=acme /opt/acme.sh /opt/acme.sh
+COPY --from=restserver /out/rest-server /usr/local/bin/rest-server
+COPY --from=restserver /out/LICENSE /usr/share/licenses/rest-server/LICENSE
 COPY --from=bau /out/node /usr/local/bin/node
 USER 10001:10001
 ENV HOME=/tmp
