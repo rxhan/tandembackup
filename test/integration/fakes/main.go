@@ -212,21 +212,6 @@ func main() {
 			_, _ = fmt.Fprintln(w, e.Name, e.Typ, e.Wert)
 		}
 	})
-	http.HandleFunc("POST /message", func(w http.ResponseWriter, r *http.Request) { // Gotify
-		var in struct {
-			Title, Message string
-			Priority       int
-		}
-		if r.Header.Get("X-Gotify-Key") != "app-token" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		if json.NewDecoder(r.Body).Decode(&in) != nil || in.Message == "" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		_, _ = w.Write([]byte(`{"id":1}`))
-	})
 	l, err := net.Listen("tcp", ":443")
 	if err != nil {
 		log.Fatal(err)

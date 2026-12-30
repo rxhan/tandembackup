@@ -31,12 +31,11 @@ sagt "Port belegt" wgport '{"wg_port":45999}' 'schon belegt'
 sagt "Port frei" wgport '{"wg_port":45998}' 'zeigt erst die Verbindung'
 sagt "Tunnel steht" tunnel '{}' '"stufe":"ok"'
 sagt "Speicher gemessen" speicher '{}' 'GB frei'
-GO="http://172.31.$((240+G)).2:8000"
-sagt "Gotify nicht erreichbar" benachrichtigung '{"gotify_url":"http://127.0.0.1:9","gotify_token":"geheim"}' 'nicht erreichbar'
+GO="172.31.$((240+G)).2"
+sagt "Gotify nicht erreichbar" benachrichtigung '{"gotify_url":"https://[2001:db8:ffff::9]:9","gotify_token":"geheim"}' 'nicht erreichbar'
 pruef "Fehlertext verrät den Token nicht" nicht grep -q geheim "$T/frage"
-sagt "Gotify: falscher Token" benachrichtigung "{\"gotify_url\":\"$GO\",\"gotify_token\":\"falsch\"}" 'lehnt den App-Token ab'
-sagt "Gotify: andere Webseite" benachrichtigung "{\"gotify_url\":\"$GO/liste?x=\",\"gotify_token\":\"app-token\"}" 'Gotify-Servers eingeben'
-sagt "Gotify: Nachricht angenommen" benachrichtigung "{\"gotify_url\":\"$GO/\",\"gotify_token\":\"app-token\"}" '"stufe":"ok"'
+sagt "Gotify: ohne Verschlüsselung abgelehnt" benachrichtigung '{"gotify_url":"http://gotify.example.com","gotify_token":"app-token"}' 'Gotify-Servers mit https'
+sagt "Gotify: Ziel im Heimnetz gesperrt" benachrichtigung "{\"gotify_url\":\"https://$GO\",\"gotify_token\":\"app-token\"}" 'keine öffentliche Adresse'
 sagt "Weboberfläche: Name in fremder Domain" apikey '{"web_hostname":"web.example.net"}' 'in keiner Domain dieses IONOS-Kontos'
 sagt "Weboberfläche: Name unbekannt" web '{"web_hostname":"web.innen.example.com"}' 'noch nicht gefunden'
 sagt "Mailserver nicht erreichbar" benachrichtigung '{"smtp_server":"127.0.0.1:9","mail_von":"a@example.com","mail_an":"b@example.com"}' '"stufe":"fehler"'

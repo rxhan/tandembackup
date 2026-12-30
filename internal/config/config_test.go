@@ -40,7 +40,7 @@ func TestEingaben(t *testing.T) {
 		{"ionos_prefix", `""`, false}, {"aufbewahrung", `"1y"`, true}, {"aufbewahrung", `"6m15d"`, true}, {"aufbewahrung", `""`, false}, {"aufbewahrung", `"immer"`, false},
 		{"gast_limit_gb", `-1`, false}, {"rueckfall_tage", `0`, false}, {"wartung_stunde", `24`, false}, {"wartung_tage", `0`, false}, {"warn_stunden", `0`, false},
 		{"dns_abstand", `1`, false}, {"alte_adresse", `0`, false}, {"acme_warten", `0`, false}, {"bandbreite_tag", `-1`, false}, {"bandbreite_nacht", `-1`, false}, {"tag_von", `24`, false}, {"tag_bis", `24`, false},
-		{"gotify_url", `"gotify"`, false}, {"gotify_url", `"https://gotify.example.com/?token=x"`, false}, {"gotify_token", `"nur-token"`, false}, {"web_hostname", `"kein name"`, false}, {"web_hostname", `"web.innen.example.net"`, true}, {"smtp_server", `"mail"`, false},
+		{"gotify_url", `"gotify"`, false}, {"gotify_url", `"http://gotify.example.com"`, false}, {"gotify_url", `"https://gotify.example.com/?token=x"`, false}, {"gotify_token", `"nur-token"`, false}, {"web_hostname", `"kein name"`, false}, {"web_hostname", `"web.innen.example.net"`, true}, {"smtp_server", `"mail"`, false},
 	} {
 		t.Run(c.feld+"="+c.wert, func(t *testing.T) {
 			e := basis()

@@ -243,8 +243,8 @@ func (e Einstellungen) Pruefen() map[string]string {
 		f["ionos_secret"] = "Der API-Key besteht aus zwei Teilen, Prefix und Secret. Bitte beide eintragen."
 	}
 	if e.GotifyURL != "" {
-		if u, err := url.Parse(e.GotifyURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-			f["gotify_url"] = "Bitte die Adresse deines Gotify-Servers eingeben, z. B. https://gotify.example.com."
+		if u, err := url.Parse(e.GotifyURL); err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			f["gotify_url"] = "Bitte die Adresse deines Gotify-Servers mit https:// eingeben, z. B. https://gotify.example.com."
 		}
 	}
 	if e.GotifyURL != "" && e.GotifyToken == "" {

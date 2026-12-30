@@ -6,12 +6,14 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -201,7 +203,9 @@ func TestKonfigurationSichern(t *testing.T) {
 func TestBenachrichtigung(t *testing.T) {
 	k := neuerKnoten(t)
 	var web string
-	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gotifyErlaubt = func(netip.Addr) bool { return true }
+	defer func() { gotifyErlaubt = oeffentlich }()
+	h := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Title, Message string
 			Priority       int
@@ -279,6 +283,15 @@ func TestBenachrichtigung(t *testing.T) {
 }
 
 func TestGotifyFehler(t *testing.T) {
+	gotifyErlaubt = func(netip.Addr) bool { return true }
+	defer func() { gotifyErlaubt = oeffentlich }()
+	zs := httptest.NewTLSServer(http.NotFoundHandler())
+	defer zs.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: zs.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", ca)
 	umgeleitet := false
 	ziel := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { umgeleitet = true }))
 	defer ziel.Close()
@@ -290,7 +303,7 @@ func TestGotifyFehler(t *testing.T) {
 			http.Redirect(w, r, ziel.URL, http.StatusTemporaryRedirect)
 		},
 	} {
-		h := httptest.NewServer(f)
+		h := httptest.NewTLSServer(f)
 		if err := sendeGotify(h.URL, "GEHEIM", "t", "x", 5); err == nil || !strings.Contains(err.Error(), soll) || strings.Contains(err.Error(), "GEHEIM") {
 			t.Error(soll, err)
 		}
@@ -298,5 +311,22 @@ func TestGotifyFehler(t *testing.T) {
 	}
 	if umgeleitet {
 		t.Error("Token an das Ziel der Umleitung gesendet")
+	}
+}
+
+func TestGotifyNurOeffentlich(t *testing.T) {
+	erreicht := false
+	h := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { erreicht = true }))
+	defer h.Close()
+	for _, u := range []string{h.URL, strings.Replace(h.URL, "127.0.0.1", "localhost", 1)} {
+		if err := sendeGotify(u, "GEHEIM", "t", "x", 5); !errors.Is(err, errNichtOeffentlich) || erreicht {
+			t.Error(u, err)
+		}
+	}
+	for a, soll := range map[string]bool{"9.9.9.9": true, "2620:fe::fe": true, "192.168.1.2": false, "10.0.0.1": false, "172.31.0.2": false, "100.64.0.1": false,
+		"169.254.1.1": false, "127.0.0.1": false, "::1": false, "fd00::1": false, "fe80::1": false, "::ffff:192.168.1.2": false, "64:ff9b::c0a8:102": false, "0.0.0.0": false} {
+		if oeffentlich(netip.MustParseAddr(a)) != soll {
+			t.Error(a)
+		}
 	}
 }
