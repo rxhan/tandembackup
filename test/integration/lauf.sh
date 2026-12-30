@@ -89,10 +89,11 @@ netz() { # standort iface
 DATEN_a=(-v $P-daten-a:/daten); DATEN_b=(-v $P-daten-b:/daten)
 node() { # standort iface domain
   local -n daten=DATEN_$1
+  local dyn=(); [ "${NODEBILD:-}" != tandembackup-node:alt ] || dyn=(-e "TB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1")
   start node-$1 "${HART[@]}" --tmpfs /tmp:mode=1777 --network container:$P-wirt-$1 -v $P-config-$1:/config -v $P-sock-$1:/run/tb "${daten[@]}" \
     -v "$T/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CURL_CA_BUNDLE=/ca.pem \
     -e TB_LAN_IF=$2 -e TB_NAME=Haus-$1 -e TB_DOMAIN=$3 -e TB_HOSTNAME=node.$3 -e TB_WG_PORT=$PORT \
-    -e TB_DNS_ABSTAND=$ABSTAND -e TB_ALTE_ADRESSE=$UEBERGANG -e "TB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1" \
+    -e TB_DNS_ABSTAND=$ABSTAND -e TB_ALTE_ADRESSE=$UEBERGANG "${dyn[@]}" \
     -e TB_IONOS_PREFIX=prefix-$1 -e TB_IONOS_SECRET=secret-$1 \
     -e TB_ACME_SERVER=https://pebble:14000/dir -e TB_ACME_DNS_WARTEN=1 ${NODEBILD:-tandembackup-node:dev}
 }
@@ -129,9 +130,9 @@ sende() { in_ "$1" sh -c "for i in 1 2 3; do echo x | socat -u - 'UDP6-SENDTO:[$
 
 echo "== Verbindungsaufbau"
 docker cp "$T/ca.pem" $P-geraet:/ca.pem >/dev/null 2>&1
-pruef "Tunnel steht, beide Adressen kamen per DynDNS und DNS" warte $((ABSTAND+60)) beide
+pruef "Tunnel steht, beide Adressen kamen über IONOS-API und DNS" warte $((ABSTAND+60)) beide
 fake liste >"$T/liste"
-pruef "DynDNS hat beide AAAA-Einträge gesetzt" sh -c "grep -q 'node.example.com AAAA 2001:db8:${G}a::10' $T/liste && grep -q 'node.example.org AAAA 2001:db8:${G}b::10' $T/liste"
+pruef "IONOS-API hat beide AAAA-Einträge gesetzt" sh -c "grep -q 'node.example.com AAAA 2001:db8:${G}a::10' $T/liste && grep -q 'node.example.org AAAA 2001:db8:${G}b::10' $T/liste"
 pruef "große Antwort kommt durch den Tunnel (MTU)" sh -c "[ \$(docker exec $P-wirt-a curl -sf -m 5 'http://[$TB]:$STATUS/v1/probe' | wc -c) = 32768 ]"
 
 if [ $TEIL = sperre ]; then

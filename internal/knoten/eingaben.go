@@ -53,8 +53,8 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		}
 		return ok(fmt.Sprintf("Der API-Key ist gültig. Er gilt für %d Domain(s) dieses Kontos; bewahre ihn entsprechend sorgfältig auf.", len(z)))
 	case "dyndns":
-		if neu.DynDNSURL == "" {
-			return offen("Noch keine Update-URL eingetragen.")
+		if neu.Hostname == "" || neu.IonosSecret == "" {
+			return offen("Bitte zuerst Domain, Adresse und API-Key eintragen.")
 		}
 		a, warnung, err := adresse.Eigene(k.LanIf, k.Netz().Gegenstelle)
 		if err != nil {
@@ -63,10 +63,10 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		if warnung != "" {
 			return schlecht(warnung)
 		}
-		if err := (dnsprov.Ionos{UpdateURL: neu.DynDNSURL}).SetzeAAAA(ctx, a); err != nil {
+		if err := (dnsprov.Ionos{Prefix: neu.IonosPrefix, Secret: neu.IonosSecret}).SetzeAAAA(ctx, neu.Hostname, a); err != nil {
 			return schlecht(err.Error())
 		}
-		return ok("IONOS hat die Adresse " + a.String() + " angenommen.")
+		return ok("Der DNS-Eintrag bei IONOS steht auf " + a.String() + ".")
 	case "aaaa":
 		a, _, err := adresse.Eigene(k.LanIf, k.Netz().Gegenstelle)
 		if err != nil {
@@ -79,7 +79,7 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		case len(l) == 1 && l[0] == a:
 			return ok("Der DNS-Eintrag zeigt auf diesen Node (" + a.String() + ").")
 		case len(l) == 0:
-			return offen("Der DNS-Eintrag ist noch nicht da. Nach dem Speichern der Update-URL dauert das wenige Minuten.")
+			return offen("Der DNS-Eintrag ist noch nicht da. Der Node legt ihn selbst an, das dauert wenige Minuten.")
 		}
 		return offen(fmt.Sprintf("Der DNS-Eintrag zeigt noch auf %v statt auf %s. Bitte in wenigen Minuten erneut prüfen.", l, a))
 	case "partner_dns":

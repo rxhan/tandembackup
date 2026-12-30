@@ -220,7 +220,10 @@ func (a *Agent) waehle(ctx context.Context, netz, ziel string) (net.Conn, error)
 }
 
 func (a *Agent) ruf(ctx context.Context, methode, pfad string, rein, raus any) error {
-	z := a.lies()
+	return a.rufMit(ctx, a.lies(), methode, pfad, rein, raus)
+}
+
+func (a *Agent) rufMit(ctx context.Context, z Zustand, methode, pfad string, rein, raus any) error {
 	if z.Host == "" {
 		return errors.New("noch nicht mit einem Node gekoppelt")
 	}
@@ -254,14 +257,41 @@ func (a *Agent) ruf(ctx context.Context, methode, pfad string, rein, raus any) e
 
 var hostRE = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]{2,5})?$`)
 
-// Koppeln meldet dieses Gerät beim eigenen Node an.
-func (a *Agent) Koppeln(ctx context.Context, host, ip, code, name string) error {
+// nodeName prüft den Namen des Nodes und ergänzt den üblichen Port.
+func nodeName(host string) (string, error) {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(host), "https://"), "/"))
 	if !hostRE.MatchString(host) {
-		return errors.New("Bitte den Namen des Nodes eingeben, z. B. node.example.com:8443")
+		return "", errors.New("Bitte den Namen des Nodes eingeben, z. B. node.example.com:8443")
 	}
 	if !strings.Contains(host, ":") {
 		host += ":8443"
+	}
+	return host, nil
+}
+
+// NeueAdresse übernimmt den neuen Namen des Nodes, wenn er dieses Gerät dort
+// kennt. Das Zertifikat wird dabei gegen den neuen Namen geprüft.
+func (a *Agent) NeueAdresse(ctx context.Context, host string) error {
+	host, err := nodeName(host)
+	if err != nil {
+		return err
+	}
+	z := a.lies()
+	if z.Zugang.ID == "" {
+		return errors.New("Dieses Gerät ist noch nicht gekoppelt")
+	}
+	z.Host = host
+	if err := a.rufMit(ctx, z, http.MethodGet, "/agent/snapshotzeiten", nil, nil); err != nil {
+		return err
+	}
+	return a.aendere(func(z *Zustand) { z.Host = host })
+}
+
+// Koppeln meldet dieses Gerät beim eigenen Node an.
+func (a *Agent) Koppeln(ctx context.Context, host, ip, code, name string) error {
+	host, err := nodeName(host)
+	if err != nil {
+		return err
 	}
 	if ip != "" && net.ParseIP(ip) == nil {
 		return errors.New("Die IP-Adresse ist ungültig")

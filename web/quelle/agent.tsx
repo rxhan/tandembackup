@@ -35,12 +35,14 @@ function Einrichten({ z, neu }: { z: Zustand; neu: () => Promise<void> }) {
 
 const Lauf = ({ z }: { z: Zustand }) => z.lauf.aktiv ? <Karte><p><strong>{z.lauf.was}</strong> {z.lauf.details}</p><progress max={1} value={z.lauf.anteil || undefined} aria-label={t("Fortschritt")} /><p class="hinweis">{z.lauf.anteil ? `${zahl(z.lauf.anteil * 100)} %` : t("läuft …")}</p></Karte> : null;
 
-function Start({ z }: { z: Zustand }) {
+function Start({ z, neu }: { z: Zustand; neu: () => Promise<void> }) {
+  const [host, setzeH] = useState(z.host);
   const akt = z.plaene.filter((p) => p.aktiv); const letzte = z.protokoll.at(-1);
   return <><h1>{z.name}</h1><Karte><div class="ampel"><Zeichen stufe={z.node_fehler ? "schlecht" : akt.length ? "gut" : "warn"} /><span>{z.node_fehler ? t("Der Node ist gerade nicht erreichbar.") : akt.length ? t("Bereit. Sicherungen laufen automatisch.") : t("Noch kein Sicherungsplan angelegt.")}</span></div>{z.node_fehler && <p class="hinweis">{t("Bist du im Heimnetz? Verpasste Sicherungen werden automatisch nachgeholt.")}<br />{z.node_fehler}</p>}
     <div class="knoepfe">{akt.length ? <Knopf haupt gesperrt={z.lauf.aktiv} tu={() => api("POST", "/api/jetzt/sicherung")} fertig={t("Gestartet")}>{t("Jetzt sichern")}</Knopf> : <a class="knopf haupt" href="#/plaene">{t("Plan anlegen")}</a>}<a class="knopf" href="#/wieder">{t("Dateien wiederherstellen")}</a><a class="knopf" href="/api/notfallblatt" target="_blank" rel="noreferrer">{t("Notfallblatt")}</a></div></Karte><Lauf z={z} />
     {letzte && !letzte.ok && <Meldung stufe="schlecht">{ts(letzte.text)}</Meldung>}
     <Karte titel={t("Pläne")}>{akt.length ? <table><tbody>{akt.map((p) => <tr><td>{p.name}</td><td>{t("täglich um {0}", p.zeit)}</td><td>{t("zuletzt {0}", vor(z.letzte?.[p.name] ?? 0))}</td></tr>)}</tbody></table> : <p>{t("Lege fest, welche Ordner gesichert werden.")}</p>}</Karte>
+    <Karte titel={t("Verbindung zum Node")}><Feld name="host" titel={t("Adresse des Nodes")} hilfe={t("Nur ändern, wenn der Node eine neue Adresse bekommen hat. Sie wird vor dem Speichern geprüft.")} wert={host} setze={setzeH} /><Knopf gesperrt={!host || host === z.host} tu={async () => { await api("POST", "/api/node", { Host: host }); await neu(); }}>{t("Adresse ändern")}</Knopf></Karte>
     {z.verwaltung && <Karte titel={t("Verwaltungsgerät")}><p class="hinweis">{t("Dieses Gerät räumt auf (behalten: {0}), prüft das Repository und testet die Kopie beim Partner.", z.behalten)}</p><div class="knoepfe"><Knopf tu={() => api("POST", "/api/jetzt/pruefung")} fertig={t("Gestartet")}>{t("Repository prüfen")}</Knopf><Knopf tu={() => api("POST", "/api/jetzt/testrestore")} fertig={t("Gestartet")}>{t("Kopie beim Partner testen")}</Knopf><Knopf tu={() => api("POST", "/api/jetzt/wartung")} fertig={t("Gestartet")}>{t("Aufräumen")}</Knopf></div>
       {z.protokoll.some((p) => !p.ok && /Snapshots mit auffälligem Datum|ungewöhnlich viele|Bekannte Snapshots fehlen/.test(p.text)) && <><Meldung stufe="warn">{t("Beim letzten Aufräumen gab es Auffälligkeiten. Prüfe zuerst, ob alle Geräte sauber sind. Gib sie nur frei, wenn du die Ursache kennst.")}</Meldung><Knopf tu={async () => { if (confirm(t("Auffälligkeiten geprüft und als harmlos eingestuft?"))) await api("POST", "/api/akzeptieren"); }}>{t("Auffälligkeiten freigeben")}</Knopf></>}</Karte>}</>;
 }
@@ -90,6 +92,6 @@ function App() {
   }, []);
   if (!z) return <main class="schmal">{fehler ? <Meldung stufe="schlecht">{t("Bitte die Oberfläche über das Startmenü oder mit „sudo tandembackup-agent oeffnen“ öffnen.")}</Meldung> : <p class="leer">{t("Wird geladen …")}</p>}</main>;
   const fertig = z.gekoppelt && z.repo_bereit && z.bestaetigt;
-  return <><Kopf titel="TandemBackup" aktiv={seite} wege={fertig ? [["", t("Übersicht")], ["plaene", t("Pläne")], ["wieder", t("Wiederherstellen")], ["protokoll", t("Protokoll")]] : []} /><main>{fehler && <Meldung stufe="schlecht">{fehler}</Meldung>}{!fertig ? <Einrichten z={z} neu={neu} /> : seite === "plaene" ? <Plaene z={z} neu={neu} /> : seite === "wieder" ? <Wieder z={z} /> : seite === "protokoll" ? <Protokoll z={z} /> : <Start z={z} />}</main></>;
+  return <><Kopf titel="TandemBackup" aktiv={seite} wege={fertig ? [["", t("Übersicht")], ["plaene", t("Pläne")], ["wieder", t("Wiederherstellen")], ["protokoll", t("Protokoll")]] : []} /><main>{fehler && <Meldung stufe="schlecht">{fehler}</Meldung>}{!fertig ? <Einrichten z={z} neu={neu} /> : seite === "plaene" ? <Plaene z={z} neu={neu} /> : seite === "wieder" ? <Wieder z={z} /> : seite === "protokoll" ? <Protokoll z={z} /> : <Start z={z} neu={neu} />}</main></>;
 }
 render(<App />, document.getElementById("app")!);

@@ -30,7 +30,6 @@ type Einstellungen struct {
 	PeerKey    string `json:"peer_key" env:"TB_PEER_PUBLIC_KEY"`
 	PSK        string `json:"psk" env:"TB_PSK" geheim:"1"`
 
-	DynDNSURL     string `json:"dyndns_url" env:"TB_DYNDNS_URL" geheim:"1"`
 	IonosPrefix   string `json:"ionos_prefix" env:"TB_IONOS_PREFIX" geheim:"1"`
 	IonosSecret   string `json:"ionos_secret" env:"TB_IONOS_SECRET" geheim:"1"`
 	ACMEServer    string `json:"acme_server" env:"TB_ACME_SERVER"`
@@ -166,6 +165,12 @@ func ula(s string) bool {
 // Geheime Werte kommen in keiner Meldung vor.
 func (e Einstellungen) Pruefen() map[string]string {
 	f := map[string]string{}
+	v := reflect.ValueOf(e)
+	for i := range v.NumField() {
+		if t := v.Type().Field(i).Tag; t.Get("geheim") != "" && strings.Contains(v.Field(i).String(), "•") {
+			f[t.Get("json")] = "Der Wert enthält noch Punkte der verdeckten Anzeige. Bitte das Feld leeren und den neuen Wert vollständig eingeben."
+		}
+	}
 	bereich := func(name string, w, min, max int) {
 		if w < min || w > max {
 			f[name] = fmt.Sprintf("Bitte eine Zahl von %d bis %d eingeben.", min, max)
@@ -230,13 +235,6 @@ func (e Einstellungen) Pruefen() map[string]string {
 	}
 	if e.Aufbewahrung == "" || !dauerRE.MatchString(e.Aufbewahrung) {
 		f["aufbewahrung"] = "Bitte eine Dauer eingeben, z. B. 1y für ein Jahr, 6m für sechs Monate oder 90d für 90 Tage."
-	}
-	if e.DynDNSURL != "" {
-		if u, err := url.Parse(e.DynDNSURL); err != nil || u.Scheme != "https" || u.Host == "" {
-			f["dyndns_url"] = "Bitte die vollständige Update-URL von IONOS einfügen. Sie beginnt mit https://."
-		} else if h := u.Hostname(); !strings.HasSuffix(h, ".ionos.com") {
-			f["dyndns_url"] = "Diese Adresse gehört nicht zu ionos.com. Bitte die Update-URL aus dem IONOS Developer Portal kopieren."
-		}
 	}
 	if (e.IonosPrefix == "") != (e.IonosSecret == "") {
 		f["ionos_secret"] = "Der API-Key besteht aus zwei Teilen, Prefix und Secret. Bitte beide eintragen."
