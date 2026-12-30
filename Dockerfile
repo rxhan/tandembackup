@@ -6,7 +6,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/quelle ./
 RUN mkdir -p ../dist ../agent/dist && npx tsc --noEmit && node bau.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS quelle
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS quelle
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod go mod download
