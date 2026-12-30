@@ -12,11 +12,11 @@ import (
 	"net/netip"
 	"time"
 
-	"bruderbackup/internal/config"
+	"tandembackup/internal/config"
 )
 
 // Socket ist der gemeinsame Unix-Socket.
-const Socket = "/run/bb/netz.sock"
+const Socket = "/run/tb/netz.sock"
 
 // Status beschreibt Tunnel und Sperre.
 type Status struct {

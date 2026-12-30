@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/protokoll"
 )
 
 // Gast ist eine VM oder ein Container auf dem Proxmox-Host.
@@ -110,7 +110,7 @@ type PVEAuftrag struct {
 // StellePVEWieder leitet den Datenstrom aus restic an qmrestore oder pct weiter.
 // Eine vorhandene ID wird nie überschrieben.
 func (a *Agent) StellePVEWieder(ctx context.Context, w PVEAuftrag) error {
-	if !snapRE.MatchString(w.Snapshot) || !gastRE.MatchString(w.NeueID) || !planRE.MatchString(w.Storage) || w.Quelle != eigener && w.Quelle != bruder {
+	if !snapRE.MatchString(w.Snapshot) || !gastRE.MatchString(w.NeueID) || !planRE.MatchString(w.Storage) || w.Quelle != eigener && w.Quelle != partner {
 		return errors.New("Bitte Snapshot, neue VM-ID und Speicher angeben")
 	}
 	l, err := Gaeste(ctx)

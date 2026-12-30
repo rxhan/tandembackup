@@ -19,15 +19,15 @@ import (
 	"syscall"
 	"time"
 
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/diagnose"
-	"bruderbackup/internal/knoten"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/netzapi"
-	"bruderbackup/internal/zeit"
-	"bruderbackup/internal/zertifikat"
-	"bruderbackup/web"
+	"tandembackup/internal/config"
+	"tandembackup/internal/db"
+	"tandembackup/internal/diagnose"
+	"tandembackup/internal/knoten"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/netzapi"
+	"tandembackup/internal/zeit"
+	"tandembackup/internal/zertifikat"
+	"tandembackup/web"
 )
 
 // version setzt der Build.
@@ -71,7 +71,7 @@ func start() error {
 	// Gilt für den ganzen Prozess samt rest-server. Deshalb nur hier setzen, nie
 	// zwischendurch: Ein gleichzeitig gestarteter Kindprozess würde sie erben.
 	syscall.Umask(0o077)
-	port, err := config.Port("BB_WEB_PORT", 8443)
+	port, err := config.Port("TB_WEB_PORT", 8443)
 	if err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func start() error {
 }
 
 func gesund() error {
-	port, err := config.Port("BB_WEB_PORT", 8443)
+	port, err := config.Port("TB_WEB_PORT", 8443)
 	if err != nil {
 		return err
 	}
@@ -231,8 +231,8 @@ func main() {
 	case "passwort-zuruecksetzen":
 		err = zuruecksetzen()
 	case "konfig-laden":
-		// Datei über stdin, Passwort in BB_KONFIG_PASSWORT
-		err = knoten.KonfigLaden(ordner, os.Stdin, os.Getenv("BB_KONFIG_PASSWORT"))
+		// Datei über stdin, Passwort in TB_KONFIG_PASSWORT
+		err = knoten.KonfigLaden(ordner, os.Stdin, os.Getenv("TB_KONFIG_PASSWORT"))
 	case "version":
 		fmt.Println(version)
 	default:

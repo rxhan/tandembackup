@@ -17,7 +17,7 @@ import (
 
 const (
 	sitzungDauer = 12 * time.Hour
-	keksName     = "__Host-bb"
+	keksName     = "__Host-tb"
 )
 
 // argon nutzt Argon2id. 32 MiB sind auch auf einem Pi mit 2 GB vertretbar.
@@ -248,7 +248,7 @@ func (k *Knoten) kontoAPI(m *http.ServeMux) {
 		case in.Aus:
 			_ = k.DB.SetzeWert("totp", "")
 		case in.Code == "":
-			s, err := totp.Generate(totp.GenerateOpts{Issuer: "BruderBackup", AccountName: "admin"})
+			s, err := totp.Generate(totp.GenerateOpts{Issuer: "TandemBackup", AccountName: "admin"})
 			if err != nil {
 				fehler(w, http.StatusInternalServerError, "Fehler")
 				return

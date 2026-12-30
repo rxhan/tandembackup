@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
-if [ "$1" = purge ] && [ -d /var/lib/bruderbackup-agent ]; then
-	echo "/var/lib/bruderbackup-agent bleibt erhalten, denn dort liegt das Passwort deiner Sicherungen. Mit Notfallblatt kannst du den Ordner selbst löschen."
+if [ "$1" = purge ] && [ -d /var/lib/tandembackup-agent ]; then
+	echo "/var/lib/tandembackup-agent bleibt erhalten, denn dort liegt das Passwort deiner Sicherungen. Mit Notfallblatt kannst du den Ordner selbst löschen."
 fi

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"bruderbackup/internal/manifest"
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/manifest"
+	"tandembackup/internal/protokoll"
 )
 
 // aufgabe führt genau eine restic-Aufgabe aus und berichtet das Ergebnis.
@@ -191,7 +191,7 @@ func auffaellig(l []Snapshot, eingang map[string]int64, akzeptiert map[string]bo
 }
 
 // Warten räumt auf: prüfen, Fenster öffnen, forget und prune, erneut prüfen,
-// Löschliste für den Bruder signieren.
+// Löschliste für den Partner signieren.
 func (a *Agent) Warten(ctx context.Context) {
 	_ = a.aufgabe(ctx, protokoll.Wartung, "", "Aufräumen", func(*protokoll.Bericht) error { return a.warten(ctx) })
 }
@@ -265,7 +265,7 @@ func (a *Agent) warten(ctx context.Context) error {
 	if _, err := a.restic(ctx, eigener, nil, "prune"); err != nil {
 		return err
 	}
-	// Erst wenn alles Verbliebene vollständig ist, darf beim Bruder gelöscht werden.
+	// Erst wenn alles Verbliebene vollständig ist, darf beim Partner gelöscht werden.
 	if _, err := a.restic(ctx, eigener, nil, "check"); err != nil {
 		return resticFehler{"beschaedigt", err.Error()}
 	}
@@ -308,13 +308,13 @@ func (a *Agent) vergessen(ctx context.Context, arg ...string) ([]string, error) 
 	return ids, nil
 }
 
-// loeschliste vergleicht beide Kopien und signiert, was beim Bruder zu viel ist.
+// loeschliste vergleicht beide Kopien und signiert, was beim Partner zu viel ist.
 func (a *Agent) loeschliste(ctx context.Context) (*manifest.Signiert, error) {
 	z := a.lies()
 	l := manifest.Liste{Repo: z.Zugang.Repo, Nr: time.Now().UnixMilli(), Dateien: map[string][]string{}}
 	n := 0
 	for _, typ := range []string{"snapshots", "index", "data"} {
-		dort, code, err := a.liste(ctx, bruder, typ)
+		dort, code, err := a.liste(ctx, partner, typ)
 		if code == http.StatusNotFound || code == http.StatusBadGateway {
 			return nil, nil // noch keine Kopie oder nicht erreichbar: beim nächsten Mal
 		}
@@ -331,7 +331,7 @@ func (a *Agent) loeschliste(ctx context.Context) (*manifest.Signiert, error) {
 			}
 			// Ein übernommener Node könnte Snapshots verschweigen, um sie löschen zu lassen.
 			if typ == "snapshots" && !z.Geloescht[x] {
-				return nil, resticFehler{"snapshots_fehlen", "Beim Bruder liegt " + x[:8] + ", auf dem eigenen Node fehlt es"}
+				return nil, resticFehler{"snapshots_fehlen", "Beim Partner liegt " + x[:8] + ", auf dem eigenen Node fehlt es"}
 			}
 			l.Dateien[typ] = append(l.Dateien[typ], x)
 			n++
@@ -344,16 +344,16 @@ func (a *Agent) loeschliste(ctx context.Context) (*manifest.Signiert, error) {
 	return &s, err
 }
 
-// TestRestore holt zufällige Dateien aus der Kopie beim Bruder und vergleicht
+// TestRestore holt zufällige Dateien aus der Kopie beim Partner und vergleicht
 // sie mit der Kopie auf dem eigenen Node.
 func (a *Agent) TestRestore(ctx context.Context) {
-	_ = a.aufgabe(ctx, protokoll.TestRestore, "", "Test-Wiederherstellung vom Bruder", func(b *protokoll.Bericht) error {
-		l, err := a.Snapshots(ctx, bruder)
+	_ = a.aufgabe(ctx, protokoll.TestRestore, "", "Test-Wiederherstellung vom Partner", func(b *protokoll.Bericht) error {
+		l, err := a.Snapshots(ctx, partner)
 		if err != nil {
-			return resticFehler{"bruder_fehlt", err.Error()}
+			return resticFehler{"partner_fehlt", err.Error()}
 		}
 		if len(l) == 0 {
-			return resticFehler{"bruder_fehlt", "Beim Bruder liegt noch keine Sicherung"}
+			return resticFehler{"partner_fehlt", "Beim Partner liegt noch keine Sicherung"}
 		}
 		s := l[rand.IntN(len(l))] //nolint:gosec // Stichprobe, kein Geheimnis
 		type datei struct {
@@ -363,7 +363,7 @@ func (a *Agent) TestRestore(ctx context.Context) {
 		}
 		var probe []datei
 		n := 0
-		if _, err := a.restic(ctx, bruder, func(z []byte) {
+		if _, err := a.restic(ctx, partner, func(z []byte) {
 			var d datei
 			if json.Unmarshal(z, &d) != nil || d.Type != "file" || d.Size > 100<<20 {
 				return
@@ -377,7 +377,7 @@ func (a *Agent) TestRestore(ctx context.Context) {
 			return err
 		}
 		for _, d := range probe {
-			h1, n1, err := a.summe(ctx, bruder, s.ID, d.Path)
+			h1, n1, err := a.summe(ctx, partner, s.ID, d.Path)
 			if err != nil {
 				return resticFehler{"abweichung", d.Path + ": " + err.Error()}
 			}
@@ -390,7 +390,7 @@ func (a *Agent) TestRestore(ctx context.Context) {
 			}
 			b.Gelesen += n1
 		}
-		a.notiz(true, fmt.Sprintf("%d Dateien aus der Kopie beim Bruder geprüft (Snapshot %s)", len(probe), s.ID[:8]))
+		a.notiz(true, fmt.Sprintf("%d Dateien aus der Kopie beim Partner geprüft (Snapshot %s)", len(probe), s.ID[:8]))
 		return nil
 	})
 }

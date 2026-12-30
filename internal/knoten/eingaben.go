@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/dnsprov"
-	"bruderbackup/internal/netzapi"
+	"tandembackup/internal/adresse"
+	"tandembackup/internal/dnsprov"
+	"tandembackup/internal/netzapi"
 )
 
 // Ergebnis einer echten Funktionsprüfung im Assistenten.
@@ -82,19 +82,19 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 			return offen("Der DNS-Eintrag ist noch nicht da. Nach dem Speichern der Update-URL dauert das wenige Minuten.")
 		}
 		return offen(fmt.Sprintf("Der DNS-Eintrag zeigt noch auf %v statt auf %s. Bitte in wenigen Minuten erneut prüfen.", l, a))
-	case "bruder_dns":
+	case "partner_dns":
 		if neu.PeerHost == "" {
 			return offen("Noch nicht gekoppelt.")
 		}
 		l, err := k.DNS.AAAA(ctx, neu.PeerHost)
 		if err != nil {
-			return schlecht("Der Name des Bruders lässt sich nicht abfragen: " + err.Error())
+			return schlecht("Der Name des Partners lässt sich nicht abfragen: " + err.Error())
 		}
 		a, err := adresse.Gegenstelle(l)
 		if err != nil {
-			return schlecht(err.Error() + ". Bitte deinen Bruder, seinen Schritt „IONOS und Domain“ zu prüfen.")
+			return schlecht(err.Error() + ". Bitte deinen Tandempartner, seinen Schritt „IONOS und Domain“ zu prüfen.")
 		}
-		return ok("Der Node deines Bruders ist unter " + a.String() + " eingetragen.")
+		return ok("Der Node deines Tandempartners ist unter " + a.String() + " eingetragen.")
 	case "wgport":
 		if neu.WGPort == 0 {
 			return offen("Noch kein Port gewählt.")
@@ -109,7 +109,7 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		if err := portFrei(neu.WGPort); err != nil {
 			return schlecht(fmt.Sprintf("Der Port %d ist auf diesem Gerät schon belegt. Bitte einen anderen wählen.", neu.WGPort))
 		}
-		return ok("Der Port ist auf diesem Gerät frei. Ob er von außen erreichbar ist, zeigt erst die Verbindung mit deinem Bruder.")
+		return ok("Der Port ist auf diesem Gerät frei. Ob er von außen erreichbar ist, zeigt erst die Verbindung mit deinem Tandempartner.")
 	case "tunnel":
 		n, err := netzapi.Lesen(ctx)
 		if err != nil {
@@ -122,7 +122,7 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 			return offen("Die Gegenstelle antwortet noch nicht. Häufigste Ursache: Portfreigabe im Router fehlt. So geht es bei der FRITZ!Box: Internet > Freigaben > Portfreigaben > Gerät auswählen > Neue Freigabe, Protokoll UDP, Port " + fmt.Sprint(e.WGPort) + ", nur IPv6. Eine Freigabe auf einer der beiden Seiten genügt.")
 		}
 		if _, err := k.fragePeer(ctx); err != nil {
-			return schlecht("Der Tunnel stand schon, aber der Node deines Bruders antwortet gerade nicht. Läuft er?")
+			return schlecht("Der Tunnel stand schon, aber der Node deines Tandempartners antwortet gerade nicht. Läuft er?")
 		}
 		return ok("Der Tunnel steht. Letzter Kontakt vor " + time.Since(n.Handshake).Round(time.Second).String() + ".")
 	case "speicher":
@@ -131,7 +131,7 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		case i.Problem != "":
 			return schlecht(i.Problem)
 		case i.SDKarte:
-			return schlecht("Der Speicherort liegt auf einer SD-Karte. Sie verschleißt schnell. Bitte eine SSD oder Festplatte anschließen und BB_SPEICHER in der Datei .env anpassen.")
+			return schlecht("Der Speicherort liegt auf einer SD-Karte. Sie verschleißt schnell. Bitte eine SSD oder Festplatte anschließen und TB_SPEICHER in der Datei .env anpassen.")
 		case i.Frei < 10e9:
 			return schlecht(fmt.Sprintf("Es sind nur %d GB frei. Bitte einen größeren Datenträger verwenden.", i.Frei/1e9))
 		case i.System:

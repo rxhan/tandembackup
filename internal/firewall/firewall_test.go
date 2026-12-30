@@ -8,7 +8,7 @@ import (
 )
 
 func TestAufbau(t *testing.T) {
-	r := Regeln{WGIf: "bb0", LanIf: "eth0", WGPort: 41820, WebPort: 8443, StatusPort: 8081,
+	r := Regeln{WGIf: "tb0", LanIf: "eth0", WGPort: 41820, WebPort: 8443, StatusPort: 8081,
 		Tunnel: netip.MustParseAddr("fd00::1"), PeerTunnel: netip.MustParseAddr("fd00::2")}
 	if s := r.Aufbau(); strings.Contains(s, "elements") {
 		t.Fatal("ohne bekannte Gegenstelle muss das Set leer sein:\n" + s)

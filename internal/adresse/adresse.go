@@ -157,5 +157,5 @@ func StandardSchnittstelle() (string, error) {
 			}
 		}
 	}
-	return "", errors.New("keine Standardroute gefunden, bitte BB_LAN_IF setzen")
+	return "", errors.New("keine Standardroute gefunden, bitte TB_LAN_IF setzen")
 }

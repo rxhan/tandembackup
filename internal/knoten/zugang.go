@@ -18,12 +18,12 @@ import (
 	"sync"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
 )
 
 // FensterKopf trägt das Einmal-Zugangsgeheimnis des Wartungsfensters.
-const FensterKopf = "X-BB-Fenster"
+const FensterKopf = "X-TB-Fenster"
 
 var restRE = regexp.MustCompile(`^(config|(data|index|keys|locks|snapshots)/([0-9a-f]{64})?)?$`)
 
@@ -99,7 +99,7 @@ func (k *Knoten) geraetVon(r *http.Request) (db.Geraet, error) {
 }
 
 func verweigern(w http.ResponseWriter, err error) {
-	w.Header().Set("WWW-Authenticate", `Basic realm="BruderBackup"`)
+	w.Header().Set("WWW-Authenticate", `Basic realm="TandemBackup"`)
 	fehler(w, http.StatusUnauthorized, err.Error())
 }
 
@@ -216,8 +216,8 @@ func (k *Knoten) verkehr(geraet string, rein, raus int64) {
 	}
 }
 
-// bruderRepo bedient /b/{repo}/…: die Kopie beim Bruder, nur lesend.
-func (k *Knoten) bruderRepo(w http.ResponseWriter, r *http.Request) {
+// partnerRepo bedient /b/{repo}/…: die Kopie beim Partner, nur lesend.
+func (k *Knoten) partnerRepo(w http.ResponseWriter, r *http.Request) {
 	g, err := k.geraetVon(r)
 	if err != nil {
 		verweigern(w, err)
@@ -229,12 +229,12 @@ func (k *Knoten) bruderRepo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		fehler(w, http.StatusForbidden, "Die Kopie beim Bruder ist nur lesbar")
+		fehler(w, http.StatusForbidden, "Die Kopie beim Partner ist nur lesbar")
 		return
 	}
-	resp, err := k.rufBruder(r.Context(), r.Method, "/v1/gast/"+id+"/"+rest, nil, 0, "Accept", r.Header.Get("Accept"), "Range", r.Header.Get("Range"))
+	resp, err := k.rufPartner(r.Context(), r.Method, "/v1/gast/"+id+"/"+rest, nil, 0, "Accept", r.Header.Get("Accept"), "Range", r.Header.Get("Range"))
 	if err != nil {
-		fehler(w, http.StatusBadGateway, "Der Node des Bruders ist nicht erreichbar")
+		fehler(w, http.StatusBadGateway, "Der Node des Partners ist nicht erreichbar")
 		return
 	}
 	defer resp.Body.Close()
@@ -249,11 +249,11 @@ func (k *Knoten) bruderRepo(w http.ResponseWriter, r *http.Request) {
 	k.verkehr(g.ID, 0, n)
 }
 
-// rufBruder ruft den Node des Bruders durch den Tunnel. kopf sind Paare.
-func (k *Knoten) rufBruder(ctx context.Context, methode, pfad string, body io.Reader, laenge int64, kopf ...string) (*http.Response, error) {
+// rufPartner ruft den Node des Partners durch den Tunnel. kopf sind Paare.
+func (k *Knoten) rufPartner(ctx context.Context, methode, pfad string, body io.Reader, laenge int64, kopf ...string) (*http.Response, error) {
 	e := k.E()
 	if !e.Gekoppelt() {
-		return nil, errors.New("noch nicht mit dem Bruder gekoppelt")
+		return nil, errors.New("noch nicht mit dem Partner gekoppelt")
 	}
 	req, err := http.NewRequestWithContext(ctx, methode, fmt.Sprintf("http://[%s]:%d%s", e.PeerTunnel, statusPort, pfad), body)
 	if err != nil {
@@ -266,10 +266,10 @@ func (k *Knoten) rufBruder(ctx context.Context, methode, pfad string, body io.Re
 			req.Header.Set(kopf[i], kopf[i+1])
 		}
 	}
-	return k.bruder.Do(req) //nolint:gosec // nur Tunneladresse, Pfad geprüft
+	return k.partner.Do(req) //nolint:gosec // nur Tunneladresse, Pfad geprüft
 }
 
-// GastAPI ist alles, was der Bruder durch den Tunnel erreicht.
+// GastAPI ist alles, was der Partner durch den Tunnel erreicht.
 func (k *Knoten) GastAPI() http.Handler {
 	m := http.NewServeMux()
 	angemeldet := func(r *http.Request) bool {
@@ -338,7 +338,7 @@ func (k *Knoten) gastEintragen(ctx context.Context, id string) {
 	if _, err := os.Stat(filepath.Join(k.L.Repo(db.Gast, id), "config")); err != nil {
 		return
 	}
-	if _, err := k.DB.ExecContext(ctx, "INSERT OR IGNORE INTO repos(id,art,name) VALUES(?,?,?)", id, db.Gast, "Kopie des Bruders"); err == nil {
+	if _, err := k.DB.ExecContext(ctx, "INSERT OR IGNORE INTO repos(id,art,name) VALUES(?,?,?)", id, db.Gast, "Kopie des Partners"); err == nil {
 		k.nachmessen(db.Gast, id)
 	}
 }
@@ -354,7 +354,7 @@ func (k *Knoten) gastAnnehmen(ctx context.Context, id, rest string, laenge int64
 	}
 	limit := int64(k.E().GastLimitGB) * 1e9
 	if b := k.gastBelegt(ctx); b+max(laenge, 0) > limit {
-		return fmt.Errorf("Das Kontingent des Bruders ist erschöpft (%d von %d GB belegt)", b/1e9, limit/1e9)
+		return fmt.Errorf("Das Kontingent des Partners ist erschöpft (%d von %d GB belegt)", b/1e9, limit/1e9)
 	}
 	if rest == "" {
 		var n int
@@ -362,7 +362,7 @@ func (k *Knoten) gastAnnehmen(ctx context.Context, id, rest string, laenge int64
 		if n >= 50 {
 			return errors.New("zu viele Repositories")
 		}
-		_, err := k.DB.ExecContext(ctx, "INSERT OR IGNORE INTO repos(id,art,name) VALUES(?,?,?)", id, db.Gast, "Kopie des Bruders")
+		_, err := k.DB.ExecContext(ctx, "INSERT OR IGNORE INTO repos(id,art,name) VALUES(?,?,?)", id, db.Gast, "Kopie des Partners")
 		return err
 	}
 	return nil

@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-const dienstName = "BruderBackupAgent"
+const dienstName = "TandemBackupAgent"
 
 type handler struct{}
 
@@ -72,7 +72,7 @@ func systemBefehl(arg []string) error {
 		}
 		s, err := m.OpenService(dienstName)
 		if err != nil {
-			s, err = m.CreateService(dienstName, p, mgr.Config{DisplayName: "BruderBackup Agent", Description: "Sichert dieses Gerät auf den eigenen Backup-Server.", StartType: mgr.StartAutomatic, DelayedAutoStart: true}, "windows-dienst")
+			s, err = m.CreateService(dienstName, p, mgr.Config{DisplayName: "TandemBackup Agent", Description: "Sichert dieses Gerät auf den eigenen Backup-Server.", StartType: mgr.StartAutomatic, DelayedAutoStart: true}, "windows-dienst")
 			if err != nil {
 				return err
 			}
@@ -141,6 +141,6 @@ func mehrRechte() bool {
 // zeigeFehler nutzt ein Fenster, weil sich die Konsole aus dem Startmenü sofort schließt.
 func zeigeFehler(err error) {
 	t, _ := windows.UTF16PtrFromString(err.Error())
-	k, _ := windows.UTF16PtrFromString("BruderBackup")
+	k, _ := windows.UTF16PtrFromString("TandemBackup")
 	_, _ = windows.MessageBox(0, t, k, windows.MB_ICONERROR)
 }

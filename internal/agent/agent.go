@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/protokoll"
 )
 
 // Plan ist ein Sicherungsplan. Er bleibt vollständig auf dem Gerät.
@@ -113,7 +113,7 @@ func Neu(ordner, version string) (*Agent, error) {
 		return nil, fmt.Errorf("Ordner %s: %w", ordner, err)
 	}
 	a := &Agent{Ordner: ordner, Version: version, Restic: findeRestic(), geheim: zufall(20), Takt: 30 * time.Second}
-	if d, err := time.ParseDuration(os.Getenv("BB_AGENT_TAKT")); err == nil && d >= time.Second {
+	if d, err := time.ParseDuration(os.Getenv("TB_AGENT_TAKT")); err == nil && d >= time.Second {
 		a.Takt = d
 	}
 	b, err := os.ReadFile(a.datei("agent.json"))

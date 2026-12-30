@@ -22,12 +22,12 @@ D
   p "fehlender Ordner" nein lauf /gibtsnicht; grep -q "Datenträger einhängen" /tmp/o
   mkdir /aufsystem
   p "Systemdatenträger abgelehnt" nein lauf /aufsystem; grep -q "nicht eingehängt" /tmp/o
-  p "bei Fehlern nichts verändert" [ ! -e .env -a ! -e /aufsystem/bruderbackup ]
-  p "nur prüfen" lauf /platte --pruefen; p "nur prüfen verändert nichts" [ ! -e .env -a ! -e /platte/bruderbackup ]
+  p "bei Fehlern nichts verändert" [ ! -e .env -a ! -e /aufsystem/tandembackup ]
+  p "nur prüfen" lauf /platte --pruefen; p "nur prüfen verändert nichts" [ ! -e .env -a ! -e /platte/tandembackup ]
   echo "    inet6 2001:db8::5/64 scope global temporary dynamic" >/tmp/adr; lauf /platte --pruefen; p "Privacy-Adressen gemeldet" grep -q "Privacy Extensions" /tmp/o
   : >/tmp/adr; p "ohne IPv6 abgelehnt" nein lauf /platte
   echo "    inet6 2001:db8::5/64 scope global dynamic" >/tmp/adr
   p "Installation" lauf /platte; p "zeigt Adresse und Einmalcode" sh -c "grep -q https://192.168.1.5:8443 /tmp/o && grep -q aaaa-bbbb-cccc /tmp/o"
-  p ".env geschützt und ausgefüllt" sh -c "[ \$(stat -c %a .env) = 600 ] && grep -qx BB_SPEICHER=/platte/bruderbackup .env"
-  p "Ordner gehört dem Node" [ "$(stat -c %u:%a /platte/bruderbackup)" = 10001:700 ]
-  echo BB_NAME=Eigen >>.env; lauf /platte; p "zweiter Lauf erhält .env" grep -q Eigen .env'
+  p ".env geschützt und ausgefüllt" sh -c "[ \$(stat -c %a .env) = 600 ] && grep -qx TB_SPEICHER=/platte/tandembackup .env"
+  p "Ordner gehört dem Node" [ "$(stat -c %u:%a /platte/tandembackup)" = 10001:700 ]
+  echo TB_NAME=Eigen >>.env; lauf /platte; p "zweiter Lauf erhält .env" grep -q Eigen .env'

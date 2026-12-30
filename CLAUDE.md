@@ -1,4 +1,4 @@
-# BruderBackup
+# TandemBackup
 
 Repository auf GitHub: `rxhan/tandembackup` (Push nur nach Freigabe; `main` nimmt nur Änderungen mit grüner CI an).
 
@@ -14,7 +14,7 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 - Nichts als funktionierend beschreiben, was nicht ausgeführt wurde.
 
 ## Aufbau
-- `cmd/netz`: Container mit `NET_ADMIN`. Verwaltet nur `bb0` und die Tabelle `inet bruderbackup`.
+- `cmd/netz`: Container mit `NET_ADMIN`. Verwaltet nur `tb0` und die Tabelle `inet tandembackup`.
 - `cmd/node`: Container ohne Rechte. Web, DNS-Abgleich, DynDNS, Zertifikate, Diagnose.
 - `internal/netzapi`: einzige Schnittstelle zwischen beiden (Unix-Socket), bewusst klein halten.
 - Beide laufen im Host-Netz. Nie `ports:` in `compose.yaml` verwenden.
@@ -22,8 +22,8 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 
 ## Befehle
     go vet ./... && go test ./...
-    docker build --target netz -t bruderbackup-netz:dev . && docker build --target node -t bruderbackup-node:dev . && docker build --target agent -t bruderbackup-agent:dev .
-    for t in fakes werkzeug geraet browser; do docker build -f test/integration/Dockerfile --target $t -t bruderbackup-$t:dev .; done
+    docker build --target netz -t tandembackup-netz:dev . && docker build --target node -t tandembackup-node:dev . && docker build --target agent -t tandembackup-agent:dev .
+    for t in fakes werkzeug geraet browser; do docker build -f test/integration/Dockerfile --target $t -t tandembackup-$t:dev .; done
     bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]   # ohne Angabe: alle, rund 12 min
     BILDER=<ordner> bash test/integration/lauf.sh oberflaeche   # legt Bildschirmfotos ab
     test/integration/alt.sh <Tag oder Commit>   # Images der Vorversion für die Gruppe update

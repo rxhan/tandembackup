@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/manifest"
-	"bruderbackup/internal/netzapi"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/manifest"
+	"tandembackup/internal/netzapi"
 )
 
 const (
@@ -87,7 +87,7 @@ func (k *Knoten) fensterSchliessen(g db.Geraet, liste *manifest.Signiert) error 
 	if err != nil {
 		return err
 	}
-	// Eine neue Liste enthält alles, was beim Bruder noch zu viel ist.
+	// Eine neue Liste enthält alles, was beim Partner noch zu viel ist.
 	if _, err := k.DB.Exec("DELETE FROM listen WHERE repo=?", "aus-"+g.Repo); err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (k *Knoten) fensterSchliessen(g db.Geraet, liste *manifest.Signiert) error 
 	return err
 }
 
-// gastSchluessel merkt sich den Löschschlüssel des Bruders. Er wirkt erst, wenn
+// gastSchluessel merkt sich den Löschschlüssel des Partners. Er wirkt erst, wenn
 // der Admin den Prüfcode am Telefon verglichen und bestätigt hat.
 func (k *Knoten) gastSchluessel(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -115,7 +115,7 @@ func (k *Knoten) gastSchluessel(w http.ResponseWriter, r *http.Request) {
 		fehler(w, http.StatusInternalServerError, "Fehler")
 		return
 	}
-	k.ereignis("warnung", "schluessel", "Der Bruder hat ein neues Verwaltungsgerät. Bitte Prüfcode "+manifest.Pruefcode(in.Schluessel)+" am Telefon vergleichen und unter „Bruder“ bestätigen.")
+	k.ereignis("warnung", "schluessel", "Der Partner hat ein neues Verwaltungsgerät. Bitte Prüfcode "+manifest.Pruefcode(in.Schluessel)+" am Telefon vergleichen und unter „Partner“ bestätigen.")
 }
 
 // gastLoeschliste nimmt eine signierte Liste an. Gelöscht wird erst im eigenen
@@ -137,7 +137,7 @@ func (k *Knoten) gastLoeschliste(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.Pruefen(repo.Schluessel, id, repo.ListeNr); err != nil {
-		k.ereignis("fehler", "loeschliste", "Löschliste des Bruders abgelehnt: "+err.Error())
+		k.ereignis("fehler", "loeschliste", "Löschliste des Partners abgelehnt: "+err.Error())
 		fehler(w, http.StatusForbidden, err.Error())
 		return
 	}
@@ -207,7 +207,7 @@ func (k *Knoten) loescheGast(r db.Repo, l manifest.Liste) error {
 		}
 	}
 	k.nachmessen(db.Gast, r.ID)
-	k.ereignis("info", "wartung", fmt.Sprintf("Kopie des Bruders aufgeräumt, %d MB freigegeben. Der alte Stand bleibt %d Tage erhalten.", n/1e6, k.E().RueckfallTage))
+	k.ereignis("info", "wartung", fmt.Sprintf("Kopie des Partners aufgeräumt, %d MB freigegeben. Der alte Stand bleibt %d Tage erhalten.", n/1e6, k.E().RueckfallTage))
 	return nil
 }
 

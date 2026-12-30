@@ -10,7 +10,7 @@ import (
 )
 
 // Tabelle ist der Name der eigenen Tabelle.
-const Tabelle = "inet bruderbackup"
+const Tabelle = "inet tandembackup"
 
 // Regeln sind die festen Werte des Regelwerks.
 type Regeln struct {

@@ -16,15 +16,15 @@ import (
 	"strings"
 	"syscall"
 
-	"bruderbackup/internal/agent"
-	agentweb "bruderbackup/web/agent"
+	"tandembackup/internal/agent"
+	agentweb "tandembackup/web/agent"
 )
 
 // version setzt der Build.
 var version = "dev"
 
 func ordner() string {
-	if o := os.Getenv("BB_AGENT_ORDNER"); o != "" {
+	if o := os.Getenv("TB_AGENT_ORDNER"); o != "" {
 		return o
 	}
 	return agent.StandardOrdner
@@ -54,7 +54,7 @@ func ruf(methode, pfad string, rein any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-BB-Token", t)
+	req.Header.Set("X-TB-Token", t)
 	r, err := http.DefaultClient.Do(req) //nolint:gosec // feste Adresse auf localhost
 	if err != nil {
 		return nil, errors.New("Der Agent-Dienst läuft nicht")
@@ -79,7 +79,7 @@ func liesToken() (string, error) {
 	return z.UIToken, err
 }
 
-const hilfe = `Aufruf: bruderbackup-agent <Befehl>
+const hilfe = `Aufruf: tandembackup-agent <Befehl>
 
   koppeln [--ip ADRESSE] [--name NAME] NODE CODE   Gerät anmelden, z. B. node.example.com:8443 ABCDE-FGHIJ
   neu                      neues Repository mit neuem Passwort anlegen
@@ -120,7 +120,7 @@ func befehl(arg []string) error {
 		if err := zeige(ruf("POST", "/api/einrichten", map[string]string{})); err != nil {
 			return err
 		}
-		fmt.Println("Repository angelegt. Jetzt das Notfallblatt speichern und ausdrucken: bruderbackup-agent notfallblatt notfallblatt.html")
+		fmt.Println("Repository angelegt. Jetzt das Notfallblatt speichern und ausdrucken: tandembackup-agent notfallblatt notfallblatt.html")
 		return nil
 	case "beitreten":
 		fmt.Fprint(os.Stderr, "Passwort vom Notfallblatt: ")

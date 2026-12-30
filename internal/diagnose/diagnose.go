@@ -12,13 +12,13 @@ import (
 	"strconv"
 	"time"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/aufloesen"
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/netzapi"
-	"bruderbackup/internal/zeit"
-	"bruderbackup/internal/zertifikat"
+	"tandembackup/internal/adresse"
+	"tandembackup/internal/aufloesen"
+	"tandembackup/internal/config"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/netzapi"
+	"tandembackup/internal/zeit"
+	"tandembackup/internal/zertifikat"
 )
 
 // Stufe ist das Ergebnis einer Prüfung.
@@ -62,16 +62,16 @@ func hole(ctx context.Context, c config.Einstellungen, pfad string) ([]byte, err
 
 // Tunnel bewertet Handshake und Status-API.
 func Tunnel(jetzt time.Time, n netzapi.Status, statusErr error) Befund {
-	b := Befund{Name: "Tunnel zum Bruder"}
+	b := Befund{Name: "Tunnel zum Partner"}
 	switch {
 	case !n.MitGegenst:
-		b.Stufe, b.Text = Offen, "Noch nicht gekoppelt. Das geht in der Weboberfläche unter „Bruder“."
+		b.Stufe, b.Text = Offen, "Noch nicht gekoppelt. Das geht in der Weboberfläche unter „Partner“."
 	case n.Handshake.IsZero():
 		b.Stufe, b.Text = Offen, "Die Gegenstelle hat noch nie geantwortet. Häufigste Ursachen: Der andere Node läuft noch nicht, oder die Portfreigabe im Router fehlt. FRITZ!Box: Internet > Freigaben > Portfreigaben, Gerät wählen, neue Freigabe für UDP und IPv6 mit dem Port aus den Einstellungen."
 	case jetzt.Sub(n.Handshake) > 3*time.Minute:
-		b.Stufe, b.Text = Fehler, fmt.Sprintf("Kein Kontakt seit %s. Läuft der Node des Bruders, und stimmt sein DNS-Eintrag?", jetzt.Sub(n.Handshake).Round(time.Second))
+		b.Stufe, b.Text = Fehler, fmt.Sprintf("Kein Kontakt seit %s. Läuft der Node des Partners, und stimmt sein DNS-Eintrag?", jetzt.Sub(n.Handshake).Round(time.Second))
 	case statusErr != nil:
-		b.Stufe, b.Text = Fehler, "Der Tunnel steht, aber der Node des Bruders antwortet nicht. Läuft dort der Container „node“?"
+		b.Stufe, b.Text = Fehler, "Der Tunnel steht, aber der Node des Partners antwortet nicht. Läuft dort der Container „node“?"
 	default:
 		b.Stufe, b.Text = OK, fmt.Sprintf("Letzter Kontakt vor %s.", jetzt.Sub(n.Handshake).Round(time.Second))
 	}
@@ -142,15 +142,15 @@ func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *
 	}
 
 	if c.PeerHost == "" {
-		add("DNS-Eintrag des Bruders", Offen, "Noch nicht gekoppelt.")
+		add("DNS-Eintrag des Partners", Offen, "Noch nicht gekoppelt.")
 	} else if l, err := r.AAAA(ctx, c.PeerHost); err != nil {
-		add("DNS-Eintrag des Bruders", Warnung, "Nicht abrufbar, die letzte bekannte Adresse gilt weiter: "+err.Error())
+		add("DNS-Eintrag des Partners", Warnung, "Nicht abrufbar, die letzte bekannte Adresse gilt weiter: "+err.Error())
 	} else if a, err := adresse.Gegenstelle(l); err != nil {
-		add("DNS-Eintrag des Bruders", Fehler, err.Error()+". Die letzte bekannte Adresse gilt weiter.")
+		add("DNS-Eintrag des Partners", Fehler, err.Error()+". Die letzte bekannte Adresse gilt weiter.")
 	} else if a != n.Gegenstelle {
-		add("DNS-Eintrag des Bruders", Warnung, "neu, wird innerhalb einer Minute übernommen")
+		add("DNS-Eintrag des Partners", Warnung, "neu, wird innerhalb einer Minute übernommen")
 	} else {
-		add("DNS-Eintrag des Bruders", OK, a.String())
+		add("DNS-Eintrag des Partners", OK, a.String())
 	}
 
 	statusErr := errors.New("nicht gekoppelt")
@@ -164,14 +164,14 @@ func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *
 	t := Tunnel(time.Now(), n, statusErr)
 	out = append(out, t)
 	if t.Stufe == OK {
-		add("Node des Bruders", OK, "Version "+s.Version)
+		add("Node des Partners", OK, "Version "+s.Version)
 		if b, err := hole(ctx, c, "/v1/probe"); err != nil || len(b) != ProbeGroesse {
 			add("Paketgröße (MTU)", Fehler, fmt.Sprintf("Große Pakete kommen nicht an. Setze die MTU auf beiden Seiten kleiner, z. B. 1280 (aktuell %d).", n.MTU))
 		} else {
 			add("Paketgröße (MTU)", OK, strconv.Itoa(n.MTU))
 		}
 	}
-	add("Portfreigabe", Offen, "Ob der UDP-Port von außen erreichbar ist, zeigt nur ein Verbindungsaufbau durch den Bruder. Es genügt, wenn einer von beiden erreichbar ist.")
+	add("Portfreigabe", Offen, "Ob der UDP-Port von außen erreichbar ist, zeigt nur ein Verbindungsaufbau durch den Partner. Es genügt, wenn einer von beiden erreichbar ist.")
 
 	if blatt, err := z.Laden(); err != nil {
 		add("Zertifikat", Warnung, "Noch keines vorhanden. Bis dahin warnt der Browser. Nach einem Fehlversuch steht die Ursache in "+z.Ordner+"/acme-ausgabe.txt.")

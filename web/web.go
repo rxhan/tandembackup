@@ -5,7 +5,7 @@ import (
 	"embed"
 	"net/http"
 
-	"bruderbackup/web/statisch"
+	"tandembackup/web/statisch"
 )
 
 //go:embed all:dist

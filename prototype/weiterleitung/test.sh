@@ -128,7 +128,7 @@ wartung)
   restic -q -r "rest:$AW/" forget $ids --prune --max-unused 0
   ra check && ok "forget/prune über Wartungsinstanz, Append-only-Instanz lief parallel weiter"
   if weiterleitung -src "$A" -dst "$B" -prune >verb.log; then bad "Löschen über Append-only möglich"; fi
-  ok "Löschung über Append-only-Zugang beim Bruder abgelehnt"
+  ok "Löschung über Append-only-Zugang beim Partner abgelehnt"
   n=0
   while :; do
     rc=0; weiterleitung -src "$A" -dst "$BW" -prune -fail-after 3 >step.log || rc=$?
@@ -136,7 +136,7 @@ wartung)
     [ $rc = 0 ] && break; [ $rc = 3 ] || { cat step.log; bad "Fehler"; }
     n=$((n+1)); [ $n -lt 40 ] || bad "kein Ende"
   done
-  ok "Löschabgleich beim Bruder $n-mal abgebrochen: Kopie nach jedem Abbruch fehlerfrei"
+  ok "Löschabgleich beim Partner $n-mal abgebrochen: Kopie nach jedem Abbruch fehlerfrei"
   diff <(cd a/r; find data index snapshots -type f | sort) <(cd b/r; find data index snapshots -type f | sort) && ok "A und B danach identisch"
   echo "INFO [$G] B $(du -sm b | cut -f1) MB, zusätzlich durch Rückfallstand $(du -sm b stand | tail -1 | cut -f1) MB"
   restic -q -r "$W/stand/r" --no-cache check --read-data && ok "Rückfallstand (Hardlinks) nach Löschung vollständig lesbar"

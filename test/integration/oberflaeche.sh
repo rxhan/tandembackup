@@ -4,14 +4,14 @@ api b POST /api/speicher >/dev/null
 IP4=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$P-a\").IPAddress}}" $P-wirt-a)
 docker exec $P-werk curl -skf https://172.31.$((240+G)).3:15000/roots/0 >>"$T/ca.pem"; docker cp "$T/ca.pem" $P-geraet:/ca.pem >/dev/null 2>&1
 in_ geraet sh -c 'mkdir -p /quelle/Fotos; echo hallo >/quelle/Fotos/a.txt; head -c 5m /dev/urandom >/quelle/Fotos/b.bin'
-docker exec -d $P-geraet sh -c 'bruderbackup-agent dienst >/tmp/agent.log 2>&1'
-CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //'); TOKEN=$(in_ geraet sh -c 'until [ -s /var/lib/bruderbackup-agent/agent.json ]; do sleep .2; done; jq -r .ui_token /var/lib/bruderbackup-agent/agent.json')
+docker exec -d $P-geraet sh -c 'tandembackup-agent dienst >/tmp/agent.log 2>&1'
+CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //'); TOKEN=$(in_ geraet sh -c 'until [ -s /var/lib/tandembackup-agent/agent.json ]; do sleep .2; done; jq -r .ui_token /var/lib/tandembackup-agent/agent.json')
 BILDER=${BILDER:-$T/bilder}; mkdir -p "$BILDER"; chmod 777 "$BILDER"
 # Der Browser läuft im Netz des Geräts: So erreicht er Node und lokale Oberfläche.
-start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e TOKEN="$TOKEN" -e IP4="$IP4" -e WEB=$WEB bruderbackup-browser:dev
+start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e TOKEN="$TOKEN" -e IP4="$IP4" -e WEB=$WEB tandembackup-browser:dev
 b() { docker exec $P-browser node t/test.mjs "$@"; }
 echo "== Assistent im Browser, jeweils gültige und ungültige Werte (Kriterium 12)"
-( warte 90 [ -s "$BILDER/einladung.txt" ] && sleep .3 && api b POST /api/bruder/annehmen "{\"text\":\"$(cat "$BILDER/einladung.txt")\"}" | feld .text >"$T/antwort" && mv "$T/antwort" "$BILDER/antwort.txt" ) &
+( warte 90 [ -s "$BILDER/einladung.txt" ] && sleep .3 && api b POST /api/partner/annehmen "{\"text\":\"$(cat "$BILDER/einladung.txt")\"}" | feld .text >"$T/antwort" && mv "$T/antwort" "$BILDER/antwort.txt" ) &
 b assistent | tee "$T/b1"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b1"))); grep -q '^FERTIG' "$T/b1" || bad "Browserlauf abgebrochen"
 
 echo "== Prüfungen mit falschen und nicht erreichbaren Werten (Kriterium 12)"
@@ -35,7 +35,7 @@ pruef "Fehlertext verrät die Webhook-Adresse nicht" nicht grep -q geheim "$T/fr
 sagt "Webhook erreichbar" benachrichtigung "{\"webhook_url\":\"http://172.31.$((240+G)).2:8000/liste\"}" '"stufe":"ok"'
 sagt "Mailserver nicht erreichbar" benachrichtigung '{"smtp_server":"127.0.0.1:9","mail_von":"a@example.com","mail_an":"b@example.com"}' '"stufe":"fehler"'
 docker pause $P-fakes >/dev/null
-frage apikey '{}' >"$T/f1" & x=$!; api a POST /api/pruefen/dyndns '{}' >"$T/f2" & y=$!; api a POST /api/pruefen/aaaa '{}' >"$T/f3" & z=$!; api a POST /api/pruefen/bruder_dns '{}' >"$T/f4" & wait $x $y $z $!
+frage apikey '{}' >"$T/f1" & x=$!; api a POST /api/pruefen/dyndns '{}' >"$T/f2" & y=$!; api a POST /api/pruefen/aaaa '{}' >"$T/f3" & z=$!; api a POST /api/pruefen/partner_dns '{}' >"$T/f4" & wait $x $y $z $!
 docker unpause $P-fakes >/dev/null
 for i in 1 2 3 4; do pruef "IONOS/DNS nicht erreichbar, Prüfung $i meldet Fehler" grep -q '"stufe":"fehler"' "$T/f$i"; done
 api a PATCH /api/einstellungen '{"assistent_fertig":true}' >/dev/null

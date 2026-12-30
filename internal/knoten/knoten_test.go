@@ -18,7 +18,7 @@ import (
 
 	"github.com/pquerna/otp/totp"
 
-	"bruderbackup/internal/config"
+	"tandembackup/internal/config"
 )
 
 const pw = "vier zufaellige Woerter" //nolint:gosec // nur für Tests
@@ -263,7 +263,7 @@ func TestBenachrichtigung(t *testing.T) {
 	if err := k.benachrichtigung("warnung", "Text mit Ümlaut"); err != nil {
 		t.Fatal(err)
 	}
-	if web != "BruderBackup Haus A: Warnung|Text mit Ümlaut" {
+	if web != "TandemBackup Haus A: Warnung|Text mit Ümlaut" {
 		t.Fatal("Webhook:", web)
 	}
 	if m := <-post; !strings.Contains(m, "RCPT TO:<b@example.com>") || !strings.Contains(m, "Subject:") {

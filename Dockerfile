@@ -9,7 +9,7 @@ RUN mkdir -p ../dist ../agent/dist && npx tsc --noEmit && node bau.mjs
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS quelle
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod go mod download
+RUN --mount=type=cache,id=tb-gomod,target=/go/pkg/mod go mod download
 COPY cmd cmd
 COPY internal internal
 COPY web web
@@ -20,17 +20,17 @@ FROM quelle AS bau
 ARG TARGETOS TARGETARCH VERSION=dev
 # Nur Release-Images fragen nach neuen Versionen.
 ARG UPDATE_URL=
-RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X bruderbackup/internal/knoten.UpdateURL=$UPDATE_URL" -o /out/ ./cmd/...
+RUN --mount=type=cache,id=tb-gomod,target=/go/pkg/mod --mount=type=cache,id=tb-gobuild,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X tandembackup/internal/knoten.UpdateURL=$UPDATE_URL" -o /out/ ./cmd/...
 
 # Nur für Tests und Pakete: das fertige Agent-Programm
 FROM scratch AS agent
-COPY --from=bau /out/agent /bruderbackup-agent
+COPY --from=bau /out/agent /tandembackup-agent
 
 # Installationspakete: docker build --target pakete --build-arg VERSION=1.2.3 -o ausgabe .
 FROM quelle AS agenten
 ARG VERSION=dev
-RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
+RUN --mount=type=cache,id=tb-gomod,target=/go/pkg/mod --mount=type=cache,id=tb-gobuild,target=/root/.cache/go-build \
     for z in linux/amd64 linux/arm64 windows/amd64; do CGO_ENABLED=0 GOOS=${z%/*} GOARCH=${z#*/} \
       go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/${z%/*}_${z#*/}/" ./cmd/agent || exit 1; done
 ARG RESTIC=0.20.0
@@ -73,7 +73,7 @@ RUN case "$TARGETARCH" in amd64) S=$REST_SHA256_amd64 ;; arm64) S=$REST_SHA256_a
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS netz
 RUN apk add --no-cache iproute2-minimal nftables wireguard-tools-wg \
- && mkdir -p /run/bb /state && chown 0:10001 /run/bb && chmod 770 /run/bb && chmod 700 /state
+ && mkdir -p /run/tb /state && chown 0:10001 /run/tb && chmod 770 /run/tb && chmod 700 /state
 COPY --from=bau /out/netz /usr/local/bin/netz
 USER 0:10001
 ENTRYPOINT ["netz"]
@@ -81,7 +81,7 @@ HEALTHCHECK --interval=30s --timeout=6s --start-period=20s --start-interval=1s C
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS node
 RUN apk add --no-cache ca-certificates curl openssl tzdata \
- && adduser -D -H -u 10001 bb && mkdir -p /run/bb /config && chown 0:10001 /run/bb && chmod 770 /run/bb \
+ && adduser -D -H -u 10001 tb && mkdir -p /run/tb /config && chown 0:10001 /run/tb && chmod 770 /run/tb \
  && mkdir /daten && chown 10001:10001 /config /daten && chmod 700 /config /daten
 COPY --from=acme /opt/acme.sh /opt/acme.sh
 COPY --from=restserver /out/rest-server /usr/local/bin/rest-server

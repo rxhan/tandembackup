@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
 )
 
 // faecher verteilt die Prüfung aller Dateien auf eine Woche, ein Fach je Stunde.
@@ -98,7 +98,7 @@ func (k *Knoten) pruefe(ctx context.Context, fach int64) error {
 
 func (k *Knoten) repariere(ctx context.Context, art, id, typ, n, pfad string) error {
 	if art == db.Gast {
-		// Beiseitelegen: Der Node des Bruders überträgt fehlende Dateien von selbst neu.
+		// Beiseitelegen: Der Node des Partners überträgt fehlende Dateien von selbst neu.
 		ziel := filepath.Join(k.L.Wurzel, "defekt")
 		if err := os.MkdirAll(ziel, 0o700); err != nil {
 			return err
@@ -106,10 +106,10 @@ func (k *Knoten) repariere(ctx context.Context, art, id, typ, n, pfad string) er
 		if err := os.Rename(pfad, filepath.Join(ziel, id+"-"+typ+"-"+n)); err != nil {
 			return err
 		}
-		k.ereignis("warnung", "integritaet", "Eine Datei in der Kopie des Bruders war beschädigt. Sie wird automatisch neu übertragen. Bitte den Datenträger im Auge behalten.")
+		k.ereignis("warnung", "integritaet", "Eine Datei in der Kopie des Partners war beschädigt. Sie wird automatisch neu übertragen. Bitte den Datenträger im Auge behalten.")
 		return nil
 	}
-	r, err := k.rufBruder(ctx, http.MethodGet, "/v1/gast/"+id+"/"+typ+"/"+n, nil, 0)
+	r, err := k.rufPartner(ctx, http.MethodGet, "/v1/gast/"+id+"/"+typ+"/"+n, nil, 0)
 	if err == nil {
 		defer r.Body.Close()
 		if r.StatusCode != http.StatusOK {
@@ -119,8 +119,8 @@ func (k *Knoten) repariere(ctx context.Context, art, id, typ, n, pfad string) er
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("Beschädigte Datei %s/%s auf dem eigenen Node, Reparatur aus der Kopie beim Bruder nicht möglich: %w", typ, n[:8], err)
+		return fmt.Errorf("Beschädigte Datei %s/%s auf dem eigenen Node, Reparatur aus der Kopie beim Partner nicht möglich: %w", typ, n[:8], err)
 	}
-	k.ereignis("warnung", "integritaet", "Eine beschädigte Datei wurde aus der Kopie beim Bruder repariert. Bitte den Datenträger im Auge behalten.")
+	k.ereignis("warnung", "integritaet", "Eine beschädigte Datei wurde aus der Kopie beim Partner repariert. Bitte den Datenträger im Auge behalten.")
 	return nil
 }

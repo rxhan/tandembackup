@@ -1,5 +1,5 @@
-// netz verwaltet nur zwei Dinge auf dem Host: die WireGuard-Schnittstelle bb0
-// und die nftables-Tabelle "inet bruderbackup".
+// netz verwaltet nur zwei Dinge auf dem Host: die WireGuard-Schnittstelle tb0
+// und die nftables-Tabelle "inet tandembackup".
 package main
 
 import (
@@ -22,14 +22,14 @@ import (
 	"syscall"
 	"time"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/firewall"
-	"bruderbackup/internal/netzapi"
+	"tandembackup/internal/adresse"
+	"tandembackup/internal/config"
+	"tandembackup/internal/firewall"
+	"tandembackup/internal/netzapi"
 )
 
 const (
-	wgIf   = "bb0"
+	wgIf   = "tb0"
 	ordner = "/state"
 )
 
@@ -225,7 +225,7 @@ func (d *dienst) status() (netzapi.Status, error) {
 	if s.Handshake, s.Empfangen, s.Gesendet, err = d.wgWerte(); err != nil {
 		return s, err
 	}
-	aus, err := lauf("", "nft", "-j", "list", "counters", "table", "inet", "bruderbackup")
+	aus, err := lauf("", "nft", "-j", "list", "counters", "table", "inet", "tandembackup")
 	if err != nil {
 		return s, err
 	}
@@ -282,7 +282,7 @@ func (d *dienst) pflege() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.fwFehler = func() error {
-		if _, err := lauf("", "nft", "list", "chain", "inet", "bruderbackup", "wireguard"); err != nil {
+		if _, err := lauf("", "nft", "list", "chain", "inet", "tandembackup", "wireguard"); err != nil {
 			slog.Warn("eigene Firewall-Tabelle fehlt, wird neu angelegt")
 			return d.firewall()
 		}
@@ -315,7 +315,7 @@ func start() error {
 			return err
 		}
 	}
-	webPort, err := config.Port("BB_WEB_PORT", 8443)
+	webPort, err := config.Port("TB_WEB_PORT", 8443)
 	if err != nil {
 		return err
 	}
@@ -435,7 +435,7 @@ func main() {
 		}
 	case "aufraeumen":
 		_, _ = lauf("", "ip", "link", "del", wgIf)
-		_, err = lauf("", "nft", "delete", "table", "inet", "bruderbackup")
+		_, err = lauf("", "nft", "delete", "table", "inet", "tandembackup")
 	default:
 		err = errors.New("Aufruf: netz [gesund|schluessel|psk|aufraeumen]")
 	}

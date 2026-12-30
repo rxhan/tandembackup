@@ -1,8 +1,8 @@
 # Start: docker compose up -d      Selbst bauen: siehe compose.dev.yaml
-# Rückkehr zu einer älteren Version: BB_VERSION in .env setzen, siehe docs/HANDBUCH.md
+# Rückkehr zu einer älteren Version: TB_VERSION in .env setzen, siehe docs/HANDBUCH.md
 # Beide Container nutzen das Host-Netz und veröffentlichen keine Docker-Ports.
 # So bleibt die echte Absenderadresse sichtbar, und keine Docker-Regel umgeht die Sperre.
-name: bruderbackup
+name: tandembackup
 
 x-gemeinsam: &gemeinsam
   network_mode: host
@@ -17,18 +17,18 @@ x-gemeinsam: &gemeinsam
 services:
   netz:
     <<: *gemeinsam
-    image: ghcr.io/rxhan/tandembackup-netz:${BB_VERSION:-latest}
+    image: ghcr.io/rxhan/tandembackup-netz:${TB_VERSION:-latest}
     cap_add: [NET_ADMIN]
     environment:
-      BB_LAN_IF: ${BB_LAN_IF:-}
-      BB_WEB_PORT: ${BB_WEB_PORT:-}
+      TB_LAN_IF: ${TB_LAN_IF:-}
+      TB_WEB_PORT: ${TB_WEB_PORT:-}
     volumes:
       - netz-state:/state
-      - socket:/run/bb
+      - socket:/run/tb
 
   node:
     <<: *gemeinsam
-    image: ghcr.io/rxhan/tandembackup-node:${BB_VERSION:-latest}
+    image: ghcr.io/rxhan/tandembackup-node:${TB_VERSION:-latest}
     depends_on: [netz]
     tmpfs: ["/tmp:mode=1777,size=64m"]
     env_file: [.env]
@@ -36,9 +36,9 @@ services:
       TZ: ${TZ:-Europe/Berlin}
     volumes:
       - config:/config
-      - socket:/run/bb
+      - socket:/run/tb
       - type: bind
-        source: ${BB_SPEICHER:?Bitte BB_SPEICHER in der Datei .env setzen}
+        source: ${TB_SPEICHER:?Bitte TB_SPEICHER in der Datei .env setzen}
         target: /daten
         bind: { create_host_path: false }
 

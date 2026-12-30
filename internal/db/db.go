@@ -13,7 +13,7 @@ import (
 
 	_ "modernc.org/sqlite" // Treiber
 
-	"bruderbackup/internal/config"
+	"tandembackup/internal/config"
 )
 
 // schritte sind die Migrationen. Nur anhängen, nie ändern.
@@ -24,14 +24,14 @@ CREATE TABLE repos (id TEXT PRIMARY KEY, art TEXT NOT NULL, name TEXT NOT NULL, 
   gespiegelt INTEGER NOT NULL DEFAULT 0, rueckstand INTEGER NOT NULL DEFAULT 0, config_hash TEXT NOT NULL DEFAULT '');
 CREATE TABLE geraete (id TEXT PRIMARY KEY, name TEXT NOT NULL, system TEXT NOT NULL, token_hash TEXT NOT NULL, repo TEXT NOT NULL,
   verwaltung INTEGER NOT NULL DEFAULT 0, gesperrt INTEGER NOT NULL DEFAULT 0, eingerichtet INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL,
-  gesehen INTEGER NOT NULL DEFAULT 0, gesichert INTEGER NOT NULL DEFAULT 0, beim_bruder INTEGER NOT NULL DEFAULT 0,
+  gesehen INTEGER NOT NULL DEFAULT 0, gesichert INTEGER NOT NULL DEFAULT 0, beim_partner INTEGER NOT NULL DEFAULT 0,
   rein INTEGER NOT NULL DEFAULT 0, raus INTEGER NOT NULL DEFAULT 0, version TEXT NOT NULL DEFAULT '', plaene TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE codes (hash TEXT PRIMARY KEY, eigenes_repo INTEGER NOT NULL, ablauf INTEGER NOT NULL);
 CREATE TABLE auftraege (id INTEGER PRIMARY KEY, geraet TEXT NOT NULL, art TEXT NOT NULL, erstellt INTEGER NOT NULL, geholt INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE berichte (id INTEGER PRIMARY KEY, geraet TEXT NOT NULL, art TEXT NOT NULL, plan TEXT NOT NULL, ok INTEGER NOT NULL, code TEXT NOT NULL,
   start INTEGER NOT NULL, ende INTEGER NOT NULL, gelesen INTEGER NOT NULL, neu INTEGER NOT NULL, gepackt INTEGER NOT NULL);
 CREATE INDEX berichte_zeit ON berichte (start);
-CREATE TABLE snapshots (id TEXT PRIMARY KEY, repo TEXT NOT NULL, geraet TEXT NOT NULL, zeit INTEGER NOT NULL, bruder INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE snapshots (id TEXT PRIMARY KEY, repo TEXT NOT NULL, geraet TEXT NOT NULL, zeit INTEGER NOT NULL, partner INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE ereignisse (id INTEGER PRIMARY KEY, zeit INTEGER NOT NULL, stufe TEXT NOT NULL, art TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE messwerte (stufe INTEGER NOT NULL, zeit INTEGER NOT NULL, reihe TEXT NOT NULL, wert REAL NOT NULL, PRIMARY KEY (stufe, reihe, zeit)) WITHOUT ROWID;
 CREATE TABLE listen (id INTEGER PRIMARY KEY, repo TEXT NOT NULL, daten BLOB NOT NULL);
@@ -131,7 +131,7 @@ type Geraet struct {
 	Eingerichtet bool            `json:"eingerichtet"`
 	Gesehen      int64           `json:"gesehen"`
 	Gesichert    int64           `json:"gesichert"`
-	BeimBruder   int64           `json:"beim_bruder"`
+	BeimPartner  int64           `json:"beim_partner"`
 	Rein         int64           `json:"rein"`
 	Raus         int64           `json:"raus"`
 	Version      string          `json:"version"`
@@ -139,13 +139,13 @@ type Geraet struct {
 	TokenHash    string          `json:"-"`
 }
 
-const geraetSpalten = "id,name,system,repo,verwaltung,gesperrt,eingerichtet,gesehen,gesichert,beim_bruder,rein,raus,version,plaene,token_hash"
+const geraetSpalten = "id,name,system,repo,verwaltung,gesperrt,eingerichtet,gesehen,gesichert,beim_partner,rein,raus,version,plaene,token_hash"
 
 type zeile interface{ Scan(...any) error }
 
 func scanGeraet(z zeile) (g Geraet, err error) {
 	var p string
-	err = z.Scan(&g.ID, &g.Name, &g.System, &g.Repo, &g.Verwaltung, &g.Gesperrt, &g.Eingerichtet, &g.Gesehen, &g.Gesichert, &g.BeimBruder, &g.Rein, &g.Raus, &g.Version, &p, &g.TokenHash)
+	err = z.Scan(&g.ID, &g.Name, &g.System, &g.Repo, &g.Verwaltung, &g.Gesperrt, &g.Eingerichtet, &g.Gesehen, &g.Gesichert, &g.BeimPartner, &g.Rein, &g.Raus, &g.Version, &p, &g.TokenHash)
 	g.Plaene = json.RawMessage(p)
 	return g, err
 }

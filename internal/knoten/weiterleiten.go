@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
 )
 
 var errWartung = errors.New("Wartung läuft, die Weiterleitung wird danach fortgesetzt")
@@ -48,14 +48,14 @@ func (k *Knoten) schleifeWeiterleiten(ctx context.Context) {
 	}
 }
 
-func (k *Knoten) bruderListe(ctx context.Context, id, typ string) (map[string]int64, error) {
-	r, err := k.rufBruder(ctx, http.MethodGet, "/v1/gast/"+id+"/"+typ+"/", nil, 0, "Accept", "application/vnd.x.restic.rest.v2")
+func (k *Knoten) partnerListe(ctx context.Context, id, typ string) (map[string]int64, error) {
+	r, err := k.rufPartner(ctx, http.MethodGet, "/v1/gast/"+id+"/"+typ+"/", nil, 0, "Accept", "application/vnd.x.restic.rest.v2")
 	if err != nil {
 		return nil, err
 	}
 	defer r.Body.Close()
 	if r.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Auflisten beim Bruder: HTTP %d", r.StatusCode)
+		return nil, fmt.Errorf("Auflisten beim Partner: HTTP %d", r.StatusCode)
 	}
 	var l []struct {
 		Name string
@@ -72,7 +72,7 @@ func (k *Knoten) bruderListe(ctx context.Context, id, typ string) (map[string]in
 }
 
 func (k *Knoten) sende(ctx context.Context, methode, pfad string, body io.Reader, n int64) error {
-	r, err := k.rufBruder(ctx, methode, pfad, body, n)
+	r, err := k.rufPartner(ctx, methode, pfad, body, n)
 	if err != nil {
 		return err
 	}
@@ -82,14 +82,14 @@ func (k *Knoten) sende(ctx context.Context, methode, pfad string, body io.Reader
 	case http.StatusOK:
 		return nil
 	case http.StatusInsufficientStorage:
-		text := "Beim Bruder ist kein Platz mehr: " + strings.TrimSpace(string(t))
+		text := "Beim Partner ist kein Platz mehr: " + strings.TrimSpace(string(t))
 		k.ereignis("fehler", "kontingent", text)
 		return errors.New(text)
 	}
-	return fmt.Errorf("Bruder meldet HTTP %d: %s", r.StatusCode, strings.TrimSpace(string(t)))
+	return fmt.Errorf("Partner meldet HTTP %d: %s", r.StatusCode, strings.TrimSpace(string(t)))
 }
 
-// Weiterleiten bringt ein eigenes Repository auf den Stand des Bruders. Zu
+// Weiterleiten bringt ein eigenes Repository auf den Stand des Partners. Zu
 // jedem Zeitpunkt ist die Kopie dort konsistent.
 func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 	ordner := k.L.Repo(db.Eigene, r.ID)
@@ -132,7 +132,7 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 	fehlt := map[string][]string{}
 	f := Fortschritt{Repo: r.ID, Beginn: time.Now().Unix()}
 	for _, typ := range lager.Typen {
-		dort, err := k.bruderListe(ctx, r.ID, typ)
+		dort, err := k.partnerListe(ctx, r.ID, typ)
 		if err != nil {
 			return err
 		}
@@ -157,7 +157,7 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 			}
 			if !ok {
 				// Nichts Späteres senden, was auf diese Datei verweisen könnte.
-				k.ereignis("fehler", "integritaet", "Eine Repository-Datei auf dem eigenen Node ist beschädigt. Sie wird nicht weitergegeben. Beim Bruder gibt es davon noch keine Kopie; bitte Datenträger prüfen und eine neue Sicherung starten.")
+				k.ereignis("fehler", "integritaet", "Eine Repository-Datei auf dem eigenen Node ist beschädigt. Sie wird nicht weitergegeben. Beim Partner gibt es davon noch keine Kopie; bitte Datenträger prüfen und eine neue Sicherung starten.")
 				return fmt.Errorf("beschädigte Datei %s/%s", typ, n[:8])
 			}
 			if err := k.sendeDatei(ctx, basis+typ+"/"+n, pfad, eigene[typ][n]); err != nil {
@@ -186,11 +186,11 @@ func (k *Knoten) gespiegelt(id string, snaps map[string]int64) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for s := range snaps {
-		if _, err := tx.Exec("UPDATE snapshots SET bruder=1 WHERE id=? AND bruder=0", s); err != nil {
+		if _, err := tx.Exec("UPDATE snapshots SET partner=1 WHERE id=? AND partner=0", s); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec("UPDATE geraete SET beim_bruder=COALESCE((SELECT MAX(zeit) FROM snapshots WHERE geraet=geraete.id AND bruder=1),beim_bruder) WHERE repo=?", id); err != nil {
+	if _, err := tx.Exec("UPDATE geraete SET beim_partner=COALESCE((SELECT MAX(zeit) FROM snapshots WHERE geraet=geraete.id AND partner=1),beim_partner) WHERE repo=?", id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec("UPDATE repos SET rueckstand=0, gespiegelt=? WHERE id=? AND art='eigene'", time.Now().Unix(), id); err != nil {
@@ -200,7 +200,7 @@ func (k *Knoten) gespiegelt(id string, snaps map[string]int64) error {
 }
 
 func (k *Knoten) configAbgleich(ctx context.Context, r db.Repo, basis string, eigene []byte) error {
-	resp, err := k.rufBruder(ctx, http.MethodGet, basis+"config", nil, 0)
+	resp, err := k.rufPartner(ctx, http.MethodGet, basis+"config", nil, 0)
 	if err != nil {
 		return err
 	}
@@ -221,13 +221,13 @@ func (k *Knoten) configAbgleich(ctx context.Context, r db.Repo, basis string, ei
 		}
 		return k.sende(ctx, http.MethodPost, basis+"config", bytes.NewReader(eigene), int64(len(eigene)))
 	case resp.StatusCode != http.StatusOK:
-		return fmt.Errorf("Bruder meldet HTTP %d", resp.StatusCode)
+		return fmt.Errorf("Partner meldet HTTP %d", resp.StatusCode)
 	case !bytes.Equal(dort, eigene):
 		if r.ConfigHash == hash(string(dort)) { // eigene Kopie beschädigt, die dortige passt
-			k.ereignis("warnung", "integritaet", "Die beschädigte Datei config wurde aus der Kopie beim Bruder repariert.")
+			k.ereignis("warnung", "integritaet", "Die beschädigte Datei config wurde aus der Kopie beim Partner repariert.")
 			return lager.Schreibe(filepath.Join(k.L.Repo(db.Eigene, r.ID), "config"), dort)
 		}
-		k.ereignis("fehler", "integritaet", "Die Kopie beim Bruder gehört zu einem anderen Repository oder ist beschädigt.")
+		k.ereignis("fehler", "integritaet", "Die Kopie beim Partner gehört zu einem anderen Repository oder ist beschädigt.")
 		return errors.New("config weicht ab")
 	}
 	return nil
@@ -275,7 +275,7 @@ func (k *Knoten) listeSenden(ctx context.Context, id, basis string) error {
 		return nil
 	}
 	if p, _ := k.Peer(); !p.Bestaetigt[id] {
-		k.ereignis("warnung", "schluessel", "Beim Bruder wird noch nicht aufgeräumt: Er muss den Prüfcode deines Verwaltungsgeräts bestätigen.")
+		k.ereignis("warnung", "schluessel", "Beim Partner wird noch nicht aufgeräumt: Er muss den Prüfcode deines Verwaltungsgeräts bestätigen.")
 		return nil
 	}
 	if err := k.sende(ctx, http.MethodPut, basis+"loeschliste", bytes.NewReader(b), int64(len(b))); err != nil {

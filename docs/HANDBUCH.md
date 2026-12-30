@@ -2,7 +2,7 @@
 
 1. [Node einrichten](#1-node-einrichten) · 2. [Geräte](#2-geräte) · 3. [Wiederherstellen](#3-wiederherstellen) · 4. [Große Erstsicherung per USB](#4-große-erstsicherung-per-usb) · 5. [Updates und Rückkehr](#5-updates-und-rückkehr) · 6. [Node ersetzen](#6-node-ersetzen) · 7. [Hilfe bei Problemen](#7-hilfe-bei-problemen)
 
-Alle `docker compose`-Befehle laufen auf dem Node im Ordner `bruderbackup`.
+Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „Partner“ meint den Haushalt, mit dem du die verschlüsselten Kopien tauschst.
 
 ## 1. Node einrichten
 
@@ -19,19 +19,19 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `bruderbackup`.
 | IONOS und Domain | Domain, Subdomain, Update-URL für DynDNS und API-Key aus dem IONOS Developer Portal |
 | Zertifikat | erst Probelauf, dann echtes Zertifikat |
 | WireGuard | UDP-Port im Router freigeben, nur IPv6 |
-| Bruder | Einladung schicken, Antwort einlesen, Prüfcode am Telefon vergleichen |
+| Partner | Einladung schicken, Antwort einlesen, Prüfcode am Telefon vergleichen |
 | Erstes Gerät, Notfallblatt | siehe unten |
 
 **Danach öffnest du den Node über seinen Namen**, zum Beispiel `https://node.example.com:8443`. Findet der Browser ihn nicht: In der FRITZ!Box unter Heimnetz > Netzwerk > Netzwerkeinstellungen den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen.
 
-**Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Bruder. Der Bruder muss den Prüfcode dieses Geräts einmal bestätigen.
+**Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Partner. Der Partner muss den Prüfcode dieses Geräts einmal bestätigen.
 
 ## 2. Geräte
 
 Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten.
 
-- **Windows 10/11:** `bruderbackup-agent-setup.exe` ausführen, danach „BruderBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt.
-- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./bruderbackup-agent_*.deb`, danach `sudo bruderbackup-agent oeffnen`. Ohne Bildschirm: `ssh -L 8484:127.0.0.1:8484 benutzer@gerät` und den Link am eigenen Rechner öffnen.
+- **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt.
+- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./tandembackup-agent_*.deb`, danach `sudo tandembackup-agent oeffnen`. Ohne Bildschirm: `ssh -L 8484:127.0.0.1:8484 benutzer@gerät` und den Link am eigenen Rechner öffnen.
 - **Proxmox VE:** wie Debian, auf dem Host. Im Agent „Neuer Plan für VMs“ wählen. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
 - **Android:** siehe unten.
 
@@ -54,13 +54,13 @@ Ohne Root enthalten sind Fotos, Videos, Downloads und andere freie Ordner. Nicht
 
 ## 3. Wiederherstellen
 
-**Einzelne Dateien:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Bruder“ wählen.
+**Einzelne Dateien:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Partner“ wählen.
 
 **VM oder Container:** genauso, auf dem Proxmox-Host. Es entsteht immer eine neue VM mit neuer ID.
 
 **Gerät verloren:** altes Gerät im Node sperren, neues koppeln, „Vorhandenem Repository beitreten“ und das Passwort vom Notfallblatt eingeben.
 
-**Alles verloren:** Die Platte des Bruders holen, an einen Linux-Rechner anschließen und `restic` installieren:
+**Alles verloren:** Die Platte des Partners holen, an einen Linux-Rechner anschließen und `restic` installieren:
 
     restic -r /mnt/platte/gast/<Repository> --no-lock snapshots
     restic -r /mnt/platte/gast/<Repository> --no-lock restore latest --target /tmp/wiederhergestellt
@@ -72,10 +72,10 @@ Kennung und Passwort stehen auf dem Notfallblatt.
 Viele hundert GB dauern über die Leitung Tage. Schneller geht es mit einer Platte:
 
 1. Beide Nodes koppeln, die Geräte zu Hause fertig sichern lassen. Unter „Geräte“ prüfen, dass keine Sicherung läuft.
-2. USB-Platte an deinen Node anschließen und kopieren: `sudo rsync -a /mnt/backup/bruderbackup/eigene/ /mnt/usb/eigene/`
-3. Beim Bruder: `docker compose stop`, dann
-   `sudo rsync -a --ignore-existing /mnt/usb/eigene/ /mnt/backup/bruderbackup/gast/` und
-   `sudo chown -R 10001:10001 /mnt/backup/bruderbackup/gast`, danach `docker compose up -d`.
+2. USB-Platte an deinen Node anschließen und kopieren: `sudo rsync -a /mnt/backup/tandembackup/eigene/ /mnt/usb/eigene/`
+3. Beim Partner: `docker compose stop`, dann
+   `sudo rsync -a --ignore-existing /mnt/usb/eigene/ /mnt/backup/tandembackup/gast/` und
+   `sudo chown -R 10001:10001 /mnt/backup/tandembackup/gast`, danach `docker compose up -d`.
 4. Der Node überträgt nur noch, was seit dem Kopieren dazukam.
 
 Auf der USB-Platte liegen nur verschlüsselte Daten.
@@ -86,7 +86,7 @@ Auf der USB-Platte liegen nur verschlüsselte Daten.
 
 Vor einer Änderung an der Datenbank legt der Node von selbst eine Kopie an. Die beiden Nodes dürfen eine Zwischenversion auseinanderliegen.
 
-**Zurück zur vorigen Version:** In `.env` die alte Version eintragen, zum Beispiel `BB_VERSION=0.1.0`, dann `docker compose up -d`. Meldet der Node im Log, die Datenbank stamme von einer neueren Version, die Kopie zurückspielen:
+**Zurück zur vorigen Version:** In `.env` die alte Version eintragen, zum Beispiel `TB_VERSION=0.1.0`, dann `docker compose up -d`. Meldet der Node im Log, die Datenbank stamme von einer neueren Version, die Kopie zurückspielen:
 
     docker compose stop node
     docker compose run --rm --entrypoint sh node -c 'ls /config/node.db.vor-*'
@@ -105,14 +105,14 @@ Vorher regelmäßig unter „Einstellungen“ > „Konfiguration sichern“ eine
 2. Datei einspielen:
 
         docker compose stop node
-        read -rs BB_KONFIG_PASSWORT && export BB_KONFIG_PASSWORT
-        docker compose run --rm -T -e BB_KONFIG_PASSWORT node konfig-laden < bruderbackup-konfiguration.age
+        read -rs TB_KONFIG_PASSWORT && export TB_KONFIG_PASSWORT
+        docker compose run --rm -T -e TB_KONFIG_PASSWORT node konfig-laden < tandembackup-konfiguration.age
         docker compose up -d
 3. Bekommt der neue Node eine andere Adresse im Heimnetz, die Portfreigabe im Router anpassen.
 
 Ohne diese Datei musst du neu koppeln. Die Sicherungen auf der Platte bleiben mit `restic` lesbar.
 
-**Entfernen:** `docker compose stop && docker compose run --rm netz aufraeumen && docker compose down`. Ohne `aufraeumen` bleibt die Tabelle `inet bruderbackup` bis zum Neustart des Hosts bestehen.
+**Entfernen:** `docker compose stop && docker compose run --rm netz aufraeumen && docker compose down`. Ohne `aufraeumen` bleibt die Tabelle `inet tandembackup` bis zum Neustart des Hosts bestehen.
 
 ## 7. Hilfe bei Problemen
 
