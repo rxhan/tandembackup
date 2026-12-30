@@ -267,7 +267,7 @@ if [ $TEIL = wartung ]; then
 echo "== Aufräumen auf beiden Seiten"
 ZID=$(in_ geraet jq -r .zugang.id /var/lib/tandembackup-agent/agent.json); ZTOK=$(in_ geraet jq -r .zugang.token /var/lib/tandembackup-agent/agent.json)
 # Angreifer mit vollständigen Gerätedaten: normales restic direkt am Node
-boese() { docker exec -e RESTIC_PASSWORD="$PW" $P-geraet restic -r "rest:https://$ZID:$ZTOK@node.example.com:$WEB/r/$REPO/" "$@"; }
+boese() { docker exec -e RESTIC_PASSWORD="$PW" $P-geraet restic --retry-lock 1m -r "rest:https://$ZID:$ZTOK@node.example.com:$WEB/r/$REPO/" "$@"; }
 docker exec $P-geraet sh -c "echo '$IP4 node.example.com' >>/etc/hosts"
 alt=$(date -d '-3 hours' '+%F %T' 2>/dev/null); ZEIT=$(docker exec $P-geraet date '+%z')
 in_ geraet sh -c 'mkdir /alt; head -c 20m /dev/urandom >/alt/weg'
@@ -296,7 +296,7 @@ rueck() { docker run --rm --label $P --network none --entrypoint restic -v $P-da
 pruef "Rückfallstand beim Partner ist ein vollständiges Repository" rueck
 
 echo "== Gefälschte Zeiten (Kriterium 6)"
-boese backup --host Laptop --time '2040-01-01 00:00:00' /alt >/dev/null 2>&1 || bad "gefälschte Sicherung"
+boese backup --host Laptop --time '2040-01-01 00:00:00' /alt >"$T/boese" 2>&1 || { bad "gefälschte Sicherung"; sed 's/^/     | /' "$T/boese"; }
 vor=$(n a eigene)
 pruef "Wartung bricht bei Snapshot aus der Zukunft ab" lauf_auf geraet wartung "0 auffaellige_zeit"
 pruef "nichts gelöscht" [ "$(n a eigene)" = "$vor" ]
