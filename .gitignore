@@ -1,0 +1,13 @@
+# Private Angaben und Geheimnisse
+AUFTRAG*
+auftrag*
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+# Build
+/bin/
+/dist/
+node_modules/
+prototype/weiterleitung/weiterleitung
