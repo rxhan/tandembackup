@@ -602,7 +602,7 @@
  "Bitte den vollständigen Namen eingeben, z. B. node.example.com.": "Please enter the full name, e.g. node.example.com.",
  "Bitte 1 bis 40 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- oder Unterstrich.": "Please use 1 to 40 characters: letters, digits, spaces, dot, hyphen or underscore.",
  "Bitte eine Zahl von {0} bis {1} eingeben.": "Please enter a number from {0} to {1}.",
- "Der Name muss genau eine Ebene unter deiner Domain liegen, z. B. node.example.com bei example.com. Sonst passt das Zertifikat nicht.": "The name must be exactly one level below your domain, e.g. node.example.com for example.com. Otherwise the certificate does not match.",
+ "Der Name muss unter deiner Domain liegen, z. B. node.example.com bei example.com.": "The name must be below your domain, e.g. node.example.com for example.com.",
  "Das ist dein eigener Name. Hier gehört der Name deines Tandempartners hin.": "This is your own name. Your backup partner's name belongs here.",
  "Bitte eine private IPv6-Adresse (ULA) eingeben, z. B. fd12:3456:789a::1.": "Please enter a private IPv6 address (ULA), e.g. fd12:3456:789a::1.",
  "Beide Tunneladressen sind gleich. Sie müssen sich unterscheiden.": "Both tunnel addresses are the same. They must differ.",
@@ -664,7 +664,7 @@
  "Gotify: App-Token": "Gotify: app token",
  "In Gotify unter „Apps“ eine Anwendung anlegen und ihren Token kopieren.": "Create an application in Gotify under “Apps” and copy its token.",
  "Eigene Adresse der Weboberfläche (freiwillig)": "Separate address for the web interface (optional)",
- "Leer lassen, um die Adresse des Nodes zu nutzen. Sonst ein Name in einer Domain deines IONOS-Kontos. Das Zertifikat dafür holt der Node über IONOS, den DNS-Eintrag legst du selbst an, zum Beispiel im Router auf die Heimnetz-Adresse.": "Leave empty to use the node's address. Otherwise a name in a domain of your IONOS account. The node gets the certificate for it through IONOS; you create the DNS record yourself, for example in your router, pointing to the home network address.",
+ "Leer lassen, um die Adresse des Nodes zu nutzen. Sonst ein Name in einer Domain deines IONOS-Kontos. Das Zertifikat gilt dann nur für diesen Namen. Den Eintrag dafür legst du selbst in deinem internen DNS an, bei IONOS ist keiner nötig.": "Leave empty to use the node's address. Otherwise a name in a domain of your IONOS account. The certificate then covers only this name. You create the record for it yourself in your internal DNS; none is needed at IONOS.",
  "Adresse der Weboberfläche prüfen": "Check web interface address",
  "Bitte die Adresse deines Gotify-Servers mit https:// eingeben, z. B. https://gotify.example.com.": "Please enter the address of your Gotify server with https://, e.g. https://gotify.example.com.",
  "Bitte auch den App-Token eintragen. Du findest ihn in Gotify unter „Apps“.": "Please enter the app token too. You find it in Gotify under “Apps”.",
@@ -679,7 +679,7 @@
  "Das Zertifikat gilt noch nicht für die Adresse der Weboberfläche. Ein neues wird ausgestellt, das dauert einige Minuten": "The certificate is not valid for the web interface address yet. A new one is being issued, which takes a few minutes",
  "Die Adresse der Weboberfläche {0} liegt in keiner Domain dieses IONOS-Kontos. Dafür lässt sich kein Zertifikat ausstellen.": "The web interface address {0} is not in any domain of this IONOS account. No certificate can be issued for it.",
  "Keine eigene Adresse eingetragen. Die Weboberfläche nutzt die Adresse des Nodes.": "No separate address entered. The web interface uses the node's address.",
- "Der Name wird noch nicht gefunden. Lege ihn in deinem Router oder DNS-Server an, er muss auf diesen Node zeigen.": "The name is not found yet. Create it in your router or DNS server; it must point to this node.",
+ "Dieser Node findet den Namen nicht. Das ist in Ordnung, wenn nur dein interner DNS-Server ihn kennt und deine Geräte diesen nutzen.": "This node cannot find the name. That is fine if only your internal DNS server knows it and your devices use that server.",
  "Der Name zeigt auf diesen Node ({0}).": "The name points to this node ({0}).",
  "Der Name zeigt auf {0}, nicht auf diesen Node. Das ist nur richtig, wenn dort ein Reverse Proxy steht.": "The name points to {0}, not to this node. That is only correct if a reverse proxy runs there."
 }

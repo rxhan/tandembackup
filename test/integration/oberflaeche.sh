@@ -37,7 +37,7 @@ pruef "Fehlertext verrät den Token nicht" nicht grep -q geheim "$T/frage"
 sagt "Gotify: ohne Verschlüsselung abgelehnt" benachrichtigung '{"gotify_url":"http://gotify.example.com","gotify_token":"app-token"}' 'Gotify-Servers mit https'
 sagt "Gotify: Ziel im Heimnetz gesperrt" benachrichtigung "{\"gotify_url\":\"https://$GO\",\"gotify_token\":\"app-token\"}" 'keine öffentliche Adresse'
 sagt "Weboberfläche: Name in fremder Domain" apikey '{"web_hostname":"web.example.net"}' 'in keiner Domain dieses IONOS-Kontos'
-sagt "Weboberfläche: Name unbekannt" web '{"web_hostname":"web.innen.example.com"}' 'noch nicht gefunden'
+sagt "Weboberfläche: Name unbekannt" web '{"web_hostname":"web.innen.example.com"}' 'findet den Namen nicht'
 sagt "Mailserver nicht erreichbar" benachrichtigung '{"smtp_server":"127.0.0.1:9","mail_von":"a@example.com","mail_an":"b@example.com"}' '"stufe":"fehler"'
 docker pause $P-fakes >/dev/null
 frage apikey '{}' >"$T/f1" & x=$!; api a POST /api/pruefen/dyndns '{}' >"$T/f2" & y=$!; api a POST /api/pruefen/aaaa '{}' >"$T/f3" & z=$!; api a POST /api/pruefen/partner_dns '{}' >"$T/f4" & wait $x $y $z $!

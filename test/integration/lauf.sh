@@ -137,12 +137,12 @@ pruef "große Antwort kommt durch den Tunnel (MTU)" sh -c "[ \$(docker exec $P-w
 
 if [ $TEIL = sperre ]; then
 echo "== Zertifikat"
-aussteller() { in_ node-$1 sh -c "echo | openssl s_client -connect 127.0.0.1:$WEB -servername node.$2 2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName" >"$T/z-$1"; grep -q Pebble "$T/z-$1" && grep -qF "*.$2" "$T/z-$1"; }
-pruef "Wildcard-Zertifikat A über acme.sh und IONOS-Nachbau" warte 60 aussteller a example.com
-pruef "Wildcard-Zertifikat B über acme.sh und IONOS-Nachbau" warte 60 aussteller b example.org
+# Immer genau ein Name, nie ein Wildcard.
+aussteller() { in_ node-$1 sh -c "echo | openssl s_client -connect 127.0.0.1:$WEB -servername $2 2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName" >"$T/z-$1"; grep -q Pebble "$T/z-$1" && [ "$(grep -o 'DNS:.*' "$T/z-$1")" = "DNS:$2" ]; }
+pruef "Zertifikat A nur für den Namen des Nodes, über acme.sh und IONOS-Nachbau" warte 60 aussteller a node.example.com
+pruef "Zertifikat B nur für den Namen des Nodes, über acme.sh und IONOS-Nachbau" warte 60 aussteller b node.example.org
 api a PATCH /api/einstellungen '{"web_hostname":"web.innen.example.com"}' >/dev/null
-webname() { in_ node-a sh -c "echo | openssl s_client -connect 127.0.0.1:$WEB -servername web.innen.example.com 2>/dev/null | openssl x509 -noout -ext subjectAltName" >"$T/z-w"; grep -qF 'DNS:web.innen.example.com' "$T/z-w" && grep -qF 'DNS:*.example.com' "$T/z-w"; }
-pruef "eigene Adresse der Weboberfläche kommt ins Zertifikat" warte 60 webname
+pruef "eigene Adresse der Weboberfläche: neues Zertifikat nur für diese" warte 60 aussteller a web.innen.example.com
 webcode() { in_ node-a curl -sk -o /dev/null -w '%{http_code}' -H "Host: $1:$WEB" https://127.0.0.1:$WEB/ | grep -q "$2"; }
 pruef "Oberfläche unter eigener Adresse" webcode web.innen.example.com 200
 pruef "Oberfläche weiter unter dem Namen des Nodes" webcode node.example.com 200
@@ -186,7 +186,7 @@ fi
 if [ $TEIL = stoerung ]; then
 echo "== DNS-Störungen"
 setze() { fake "setze?name=node.example.org&$1"; }
-bleibt() { sleep $((ABSTAND+2)); in_ netz-a nft list set inet tandembackup gegenstelle | tee "$T/set" | grep -q "2001:db8:${G}b::10" && ! grep -q "2001:db8:${G}f::" "$T/set" && warte 5 beide; } # curl hat nur 2 s, das reicht unter Last nicht immer
+bleibt() { sleep $((ABSTAND+2)); in_ netz-a nft list set inet tandembackup gegenstelle >"$T/set"; grep -q "2001:db8:${G}b::10" "$T/set" && ! grep -q "2001:db8:${G}f::" "$T/set" && beide; }
 docker stop -t 1 $P-node-b >/dev/null # sonst repariert B seinen Eintrag sofort selbst
 nur_wg() { sleep $((ABSTAND+2)); in_ netz-a nft list set inet tandembackup gegenstelle >"$T/set"; [ "$(grep -o '2001:[0-9a-f:]*' "$T/set")" = 2001:db8:${G}b::10 ]; }
 setze "aaaa=2001:db8:${G}f::66&aaaa=2001:db8:${G}f::67" >/dev/null; pruef "mehrere Einträge: abgelehnt, alte Adresse bleibt" nur_wg

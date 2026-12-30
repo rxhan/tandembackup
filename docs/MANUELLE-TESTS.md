@@ -28,7 +28,7 @@ Verändert den Host: legt die Schnittstelle `tb0` und die Tabelle `inet tandemba
 2. Domain, Adresse und API-Key eintragen, zwei Minuten warten.
 3. Im IONOS-Kundencenter prüfen: Der AAAA-Eintrag stimmt, alle anderen Einträge sind unverändert.
 4. `TB_ACME_SERVER=letsencrypt_test`. Nach einigen Minuten meldet die Diagnose ein Zertifikat.
-5. Erst danach auf `letsencrypt` umstellen. Dazu das Testzertifikat löschen: `docker compose exec node rm /config/tls/kette.pem`, dann `docker compose up -d`.
+5. Erst danach auf `letsencrypt` umstellen. Der Node holt dann von selbst ein neues Zertifikat.
 
 ### M4 – Portfreigabe (FRITZ!Box)
 1. Internet > Freigaben > Portfreigaben > Gerät für Freigaben hinzufügen, den Node wählen.

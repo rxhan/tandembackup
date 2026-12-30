@@ -21,7 +21,7 @@ func TestFaellig(t *testing.T) {
 }
 
 func TestErsatz(t *testing.T) {
-	v := &Verwalter{Ordner: t.TempDir(), Domain: "example.com"}
+	v := &Verwalter{Ordner: t.TempDir(), Name: "web.example.com"}
 	a, err := v.Liefern(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -31,43 +31,38 @@ func TestErsatz(t *testing.T) {
 	}
 }
 
-func TestNamen(t *testing.T) {
-	for web, soll := range map[string][]string{
-		"":                      {"*.example.com"},
-		"web.example.com":       {"*.example.com"},
-		"web.innen.example.com": {"*.example.com", "web.innen.example.com"},
-		"example.com":           {"*.example.com", "example.com"},
-		"sicherung.example.org": {"*.example.com", "sicherung.example.org"},
-	} {
-		if ist := (&Verwalter{Domain: "example.com", WebName: web}).Namen(); !slices.Equal(ist, soll) {
-			t.Error(web, ist)
-		}
-	}
-}
-
-func TestLadenAndererName(t *testing.T) {
-	v := &Verwalter{Ordner: t.TempDir(), Domain: "example.com"}
-	c, err := v.Liefern(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	k, err := x509.MarshalPKCS8PrivateKey(c.PrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for datei, b := range map[string]*pem.Block{v.kette(): {Type: "CERTIFICATE", Bytes: c.Certificate[0]}, v.schluessel(): {Type: "PRIVATE KEY", Bytes: k}} {
-		if err := os.WriteFile(datei, pem.EncodeToMemory(b), 0o600); err != nil {
+func TestLadenNurGenauerName(t *testing.T) {
+	ablegen := func(v *Verwalter) []byte {
+		t.Helper()
+		c, err := v.Liefern(nil)
+		if err != nil {
 			t.Fatal(err)
 		}
+		k, err := x509.MarshalPKCS8PrivateKey(c.PrivateKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for datei, b := range map[string]*pem.Block{v.kette(): {Type: "CERTIFICATE", Bytes: c.Certificate[0]}, v.schluessel(): {Type: "PRIVATE KEY", Bytes: k}} {
+			if err := os.WriteFile(datei, pem.EncodeToMemory(b), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return c.Certificate[0]
 	}
+	v := &Verwalter{Ordner: t.TempDir(), Name: "web.example.com"}
+	ablegen(v)
 	if _, err := v.Laden(); err != nil {
 		t.Fatal(err)
 	}
-	n := &Verwalter{Ordner: v.Ordner, Domain: "example.com", WebName: "web.innen.example.com"}
-	if _, err := n.Laden(); !errors.Is(err, ErrName) {
-		t.Fatal("neuer Name braucht ein neues Zertifikat:", err)
-	}
-	if a, _ := n.Liefern(nil); !slices.Equal(a.Certificate[0], c.Certificate[0]) {
-		t.Fatal("das bisherige Zertifikat muss im Einsatz bleiben")
+	for _, alt := range []string{"*.example.com", "node.example.com"} {
+		w := &Verwalter{Ordner: t.TempDir(), Name: alt}
+		roh := ablegen(w)
+		n := &Verwalter{Ordner: w.Ordner, Name: "web.example.com"}
+		if _, err := n.Laden(); !errors.Is(err, ErrName) {
+			t.Fatal(alt, "gilt nicht genau für den Namen:", err)
+		}
+		if a, _ := n.Liefern(nil); !slices.Equal(a.Certificate[0], roh) {
+			t.Fatal("bis zum neuen Zertifikat muss das alte im Einsatz bleiben")
+		}
 	}
 }

@@ -299,8 +299,8 @@ func (k *Knoten) schleifeZertifikat(ctx context.Context) {
 	for {
 		e := k.E()
 		pause := 12 * time.Hour
-		if e.Domain != "" && e.IonosSecret != "" {
-			k.Zert.Einstellen(e.Domain, e.WebHost, e.ACMEServer, e.ACMEWarten, k.Anbieter())
+		if e.WebName() != "" && e.IonosSecret != "" {
+			k.Zert.Einstellen(e.WebName(), e.ACMEServer, e.ACMEWarten, k.Anbieter())
 			neu, err := k.Zert.Erneuern(ctx)
 			if err != nil {
 				k.ereignis("fehler", "zertifikat", err.Error())
@@ -319,11 +319,11 @@ func (k *Knoten) schleifeZertifikat(ctx context.Context) {
 				break warten
 			case <-k.zertWeck:
 				// Unveränderte Zugangsdaten lösen keinen neuen Versuch aus.
-				if k.E().WebHost != e.WebHost { // Eingabe abwarten, Fehlversuche zählen bei Let's Encrypt
+				if k.E().WebName() != e.WebName() { // Eingabe abwarten, Fehlversuche zählen bei Let's Encrypt
 					schlafe(ctx, 10*time.Second)
 					break warten
 				}
-				if n := k.E(); n.Domain != e.Domain || n.ACMEServer != e.ACMEServer || n.IonosSecret != e.IonosSecret || n.IonosPrefix != e.IonosPrefix {
+				if n := k.E(); n.ACMEServer != e.ACMEServer || n.IonosSecret != e.IonosSecret || n.IonosPrefix != e.IonosPrefix {
 					break warten
 				}
 			}
