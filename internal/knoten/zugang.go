@@ -266,7 +266,7 @@ func (k *Knoten) rufBruder(ctx context.Context, methode, pfad string, body io.Re
 			req.Header.Set(kopf[i], kopf[i+1])
 		}
 	}
-	return k.bruder.Do(req)
+	return k.bruder.Do(req) //nolint:gosec // nur Tunneladresse, Pfad geprüft
 }
 
 // GastAPI ist alles, was der Bruder durch den Tunnel erreicht.

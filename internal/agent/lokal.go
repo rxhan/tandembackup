@@ -194,7 +194,7 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 				return
 			}
 			if r.Header.Get("X-BB-Token") != "" {
-				http.SetCookie(w, &http.Cookie{Name: keks, Value: token, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+				http.SetCookie(w, &http.Cookie{Name: keks, Value: token, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) //nolint:gosec // localhost ohne TLS
 			}
 		}
 		m.ServeHTTP(w, r)
@@ -304,9 +304,10 @@ func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) {
 		if json.Unmarshal(z, &s) != nil {
 			return
 		}
-		if s.Typ == "status" {
+		switch s.Typ {
+		case "status":
 			a.anteil(s.Anteil, "")
-		} else if s.Typ == "summary" {
+		case "summary":
 			dateien, bytes = s.Dateien, s.Bytes
 		}
 	}, arg...)

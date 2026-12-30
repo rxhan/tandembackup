@@ -161,7 +161,8 @@ docker rm -fv $P-node-a $P-netz-a $P-geraet-x >/dev/null 2>&1; docker volume rm 
 docker stop -t 2 $P-node-b >/dev/null; docker exec $P-geraet sh -c "echo '$IP4 node.example.com' >>/etc/hosts"
 platte b gast snapshots >"$T/liste1" 2>&1; ID=$(platte b gast snapshots --host Laptop --latest 1 --json 2>/dev/null | feld '.[0].id')
 platte b gast restore "$ID" --target /t/neu >"$T/aus1" 2>&1
-( cd "$T/neu/quelle" && find . -type f | sort | xargs sha256sum ) >"$T/ist"
+# restic lief als root. Summen und Aufräumen deshalb auch im Container.
+docker run --rm --label $P --network none -v "$T:/t" bruderbackup-werkzeug:dev sh -c 'cd /t/neu/quelle && find . -type f | sort | xargs sha256sum; rm -rf /t/neu' >"$T/ist"
 pruef "nur Platte des Bruders, Notfallblatt und normales restic: alle Prüfsummen gleich" cmp "$T/soll" "$T/ist"
 docker rm -f $P-geraet >/dev/null
 echo; [ $FEHLER = 0 ] && echo "Alle Prüfungen bestanden." || { echo "$FEHLER Prüfung(en) gescheitert."; tail -n 20 "$T/log-a" "$T/aus1"; exit 1; }

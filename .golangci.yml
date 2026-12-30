@@ -1,6 +1,6 @@
 version: "2"
 linters:
-  enable: [gosec, bodyclose, errorlint, misspell]
+  enable: [gosec, bodyclose, errorlint]  # misspell kennt nur Englisch
   settings:
     gosec:
       excludes: [G304] # Pfade stammen aus festen Ordnern, nicht aus Eingaben

@@ -182,11 +182,11 @@ func api(arg []string) error {
 	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}}
-	req, err := http.NewRequest(arg[0], "http://node"+arg[1], strings.NewReader(strings.Join(arg[2:], " ")))
+	req, err := http.NewRequest(arg[0], "http://node"+arg[1], strings.NewReader(strings.Join(arg[2:], " "))) //nolint:gosec // geht nur an den lokalen Socket
 	if err != nil {
 		return err
 	}
-	r, err := c.Do(req)
+	r, err := c.Do(req) //nolint:gosec // geht nur an den lokalen Socket
 	if err != nil {
 		return err
 	}

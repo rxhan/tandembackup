@@ -216,7 +216,7 @@ func (k *Knoten) kontoAPI(m *http.ServeMux) {
 		if c, err := r.Cookie(keksName); err == nil {
 			_, _ = k.DB.Exec("DELETE FROM sitzungen WHERE hash=?", hash(c.Value))
 		}
-		http.SetCookie(w, &http.Cookie{Name: keksName, Path: "/", Secure: true, HttpOnly: true, MaxAge: -1})
+		http.SetCookie(w, &http.Cookie{Name: keksName, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	})
 	m.HandleFunc("POST /api/passwort", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Alt, Neu string }

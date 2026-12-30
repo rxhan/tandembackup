@@ -50,12 +50,12 @@ func ruf(methode, pfad string, rein any) ([]byte, error) {
 	if r, ok := rein.(json.RawMessage); ok {
 		b = r
 	}
-	req, err := http.NewRequest(methode, "http://"+agent.UIAdresse+pfad, bytes.NewReader(b))
+	req, err := http.NewRequest(methode, "http://"+agent.UIAdresse+pfad, bytes.NewReader(b)) //nolint:gosec // feste Adresse auf localhost
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("X-BB-Token", t)
-	r, err := http.DefaultClient.Do(req)
+	r, err := http.DefaultClient.Do(req) //nolint:gosec // feste Adresse auf localhost
 	if err != nil {
 		return nil, errors.New("Der Agent-Dienst läuft nicht")
 	}
@@ -137,7 +137,7 @@ func befehl(arg []string) error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(arg[1], b, 0o600)
+		return os.WriteFile(arg[1], b, 0o600) //nolint:gosec // Ziel wählt der Benutzer selbst
 	case "bestaetigen":
 		if len(arg) != 2 {
 			return errors.New(hilfe)

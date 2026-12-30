@@ -239,7 +239,7 @@ func (l Lager) Festhalten(art, id string, jetzt time.Time) error {
 		case d.IsDir():
 			return os.MkdirAll(neu, 0o700)
 		case rel == "config" || GueltigeDatei(d.Name()):
-			return os.Link(p, neu)
+			return os.Link(p, neu) //nolint:gosec // Link folgt keinem Symlink, Ordner gehört nur dem Node
 		}
 		return nil
 	})

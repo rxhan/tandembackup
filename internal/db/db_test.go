@@ -20,7 +20,7 @@ func TestMigration(t *testing.T) {
 	if !d.Ereignis("warnung", "x", "y") || d.Ereignis("warnung", "x", "y") {
 		t.Fatal("Meldungen müssen zusammengefasst werden")
 	}
-	d.Close()
+	_ = d.Close()
 	alt := schritte
 	defer func() { schritte = alt }()
 	schritte = append(schritte[:len(schritte):len(schritte)], "ALTER TABLE repos ADD COLUMN neu TEXT")
@@ -30,7 +30,7 @@ func TestMigration(t *testing.T) {
 	if e, _ = d.Einstellungen(); e.Name != "haus-a" {
 		t.Fatal("Daten nach Migration verloren")
 	}
-	d.Close()
+	_ = d.Close()
 	if l, _ := filepath.Glob(datei + ".vor-*"); len(l) != 1 {
 		t.Fatal("Sicherung vor Migration fehlt")
 	}

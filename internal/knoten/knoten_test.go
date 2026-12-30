@@ -21,7 +21,7 @@ import (
 	"bruderbackup/internal/config"
 )
 
-const pw = "vier zufaellige Woerter"
+const pw = "vier zufaellige Woerter" //nolint:gosec // nur für Tests
 
 func neuerKnoten(t *testing.T) *Knoten {
 	t.Helper()
@@ -29,7 +29,7 @@ func neuerKnoten(t *testing.T) *Knoten {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { k.DB.Close() })
+	t.Cleanup(func() { _ = k.DB.Close() })
 	return k
 }
 
