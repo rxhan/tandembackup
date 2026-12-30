@@ -1,13 +1,27 @@
 # syntax=docker/dockerfile:1
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
+WORKDIR /web/quelle
+COPY web/quelle/package.json web/quelle/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web/quelle ./
+RUN mkdir -p ../dist ../agent/dist && npx tsc --noEmit && node bau.mjs
+
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS bau
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod go mod download
 COPY cmd cmd
 COPY internal internal
 COPY web web
+COPY --from=web /web/dist web/dist
+COPY --from=web /web/agent/dist web/agent/dist
 ARG TARGETOS TARGETARCH VERSION=dev
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/...
+RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/...
+
+# Nur für Tests und Pakete: das fertige Agent-Programm
+FROM scratch AS agent
+COPY --from=bau /out/agent /bruderbackup-agent
 
 FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS acme
 ARG ACME_VERSION=3.1.8 ACME_SHA256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7

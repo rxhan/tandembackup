@@ -6,3 +6,9 @@
 !test/integration/fakes
 !test/integration/*.pem
 !web
+web/quelle/node_modules
+web/dist/*
+web/agent/dist/*
+!web/dist/.gitkeep
+!web/agent/dist/.gitkeep
+!test/integration/browser

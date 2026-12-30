@@ -342,8 +342,8 @@ func ordner(r *http.Request) (any, error) {
 
 var blatt = template.Must(template.New("").Parse(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Notfallblatt</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}
-code,.p{font-family:ui-monospace,monospace}.p{font-size:1.35rem;border:2px solid #111;padding:.8rem;margin:.5rem 0;word-break:break-all}
-pre{background:#f3f3f3;padding:.7rem;white-space:pre-wrap;word-break:break-all}td{padding:.15rem 1rem .15rem 0;vertical-align:top}.w{border:2px solid #b00;padding:.7rem}img{float:right;width:9rem}@media print{body{margin:0}}</style>
+code,.p{font-family:ui-monospace,monospace}.p{overflow:hidden;font-size:1.35rem;border:2px solid #111;padding:.8rem;margin:.5rem 0;word-break:break-all}
+pre{background:#f3f3f3;padding:.7rem;white-space:pre-wrap;word-break:break-all}td{padding:.15rem 1rem .15rem 0;vertical-align:top}.w{border:2px solid #b00;padding:.7rem}img{float:right;width:9rem;margin-left:1rem}h2{clear:both}@media print{body{margin:0}}</style>
 <h1>Notfallblatt BruderBackup</h1>
 <p class="w"><strong>Ohne dieses Passwort sind die Daten endgültig verloren.</strong> Niemand kann es zurücksetzen. Drucke dieses Blatt zweimal aus und bewahre es getrennt von den Geräten auf, zum Beispiel im Bankschließfach und bei einer Vertrauensperson. Gib es nicht deinem Bruder, wenn er deine Daten nicht lesen soll.</p>
 <h2>Repository-Passwort</h2><img src="{{.QR}}" alt="QR-Code des Passworts"><div class="p">{{.Passwort}}</div><p>Die Bindestriche gehören zum Passwort.</p>

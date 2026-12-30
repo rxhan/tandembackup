@@ -28,6 +28,7 @@ import (
 	"bruderbackup/internal/db"
 	"bruderbackup/internal/lager"
 	"bruderbackup/internal/manifest"
+	"bruderbackup/internal/protokoll"
 )
 
 // AdminAPI ist die Schnittstelle der Weboberfläche. Ohne Anmeldung erreichbar
@@ -208,8 +209,14 @@ func (k *Knoten) AdminAPI() http.Handler {
 		return tabelle(k.DB, "SELECT id,zeit,stufe,art,text FROM ereignisse ORDER BY id DESC LIMIT 500")
 	})
 	auf("GET /api/berichte", func(r *http.Request) (any, error) {
-		return tabelle(k.DB, `SELECT b.id,b.geraet,COALESCE(g.name,'(entfernt)') AS name,b.art,b.plan,b.ok,b.code,b.start,b.ende,b.gelesen,b.neu,b.gepackt
+		l, err := tabelle(k.DB, `SELECT b.id,b.geraet,COALESCE(g.name,'(entfernt)') AS name,b.art,b.plan,b.ok,b.code,b.start,b.ende,b.gelesen,b.neu,b.gepackt
 			FROM berichte b LEFT JOIN geraete g ON g.id=b.geraet WHERE b.start>=? AND b.start<=? ORDER BY b.start DESC LIMIT 2000`, zeitraum(r)...)
+		for _, z := range l {
+			if c, _ := z["code"].(string); c != "" {
+				z["text"] = protokoll.Klartext(c)
+			}
+		}
+		return l, err
 	})
 	auf("GET /api/verlauf", func(r *http.Request) (any, error) {
 		z := zeitraum(r)
@@ -257,7 +264,7 @@ func zeitraum(r *http.Request) []any {
 	return []any{von, bis}
 }
 
-func tabelle(d *db.DB, sql string, arg ...any) (any, error) {
+func tabelle(d *db.DB, sql string, arg ...any) ([]map[string]any, error) {
 	r, err := d.Query(sql, arg...)
 	if err != nil {
 		return nil, err

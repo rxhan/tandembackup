@@ -74,7 +74,7 @@ func (v *Verwalter) Erneuern(ctx context.Context) (bool, error) {
 	}
 	plugin, umgebung, ok := v.Anbieter.ACME()
 	if !ok {
-		return false, errors.New("IONOS-API-Key ist nicht eingetragen (BB_IONOS_PREFIX, BB_IONOS_SECRET)")
+		return false, errors.New("Noch kein API-Key eingetragen.")
 	}
 	if err := os.MkdirAll(v.Ordner, 0o700); err != nil {
 		return false, err

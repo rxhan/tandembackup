@@ -20,10 +20,15 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 
 ## Befehle
     go vet ./... && go test ./...
-    docker build --target netz -t bruderbackup-netz:dev . && docker build --target node -t bruderbackup-node:dev .
-    docker build -f test/integration/Dockerfile --target fakes -t bruderbackup-fakes:dev .
-    docker build -f test/integration/Dockerfile --target werkzeug -t bruderbackup-werkzeug:dev .
-    bash test/integration/lauf.sh [sperre|stoerung|standard]   # ohne Angabe: alle parallel, rund 3,5 min
+    docker build --target netz -t bruderbackup-netz:dev . && docker build --target node -t bruderbackup-node:dev . && docker build --target agent -t bruderbackup-agent:dev .
+    for t in fakes werkzeug geraet browser; do docker build -f test/integration/Dockerfile --target $t -t bruderbackup-$t:dev .; done
+    bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche]   # ohne Angabe: alle, rund 9 min
+    BILDER=<ordner> bash test/integration/lauf.sh oberflaeche   # legt Bildschirmfotos ab
+
+## Oberfläche
+- `web/quelle`: `node.tsx` (Node), `agent.tsx` (lokal am Gerät), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist` und `web/agent/dist`.
+- Deutscher Text ist der Schlüssel, `en.json` die Übersetzung, auch für Meldungen des Servers. `node pruefe.mjs` muss fehlerfrei sein (`--liste` zeigt fehlende).
+- Pfade und Dateinamen nur in der Agent-Oberfläche.
 
 ## Prototyp (Phase 0)
 Braucht `restic` 0.20.0, `rest-server` 0.15.0 und das gebaute Programm im `PATH`.

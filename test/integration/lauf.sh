@@ -10,10 +10,13 @@ set -uo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/../.."
 TEIL=${1:-alle}
+# Der Node hält 1 GB Reserve frei. Mit zu wenig Platz scheitern Tests aus dem falschen Grund.
+frei=$(df -Pm "$(docker info -f '{{.DockerRootDir}}')" | awk 'NR==2{print $4}'); noetig=$([ "$TEIL" = alle ] && echo 2500 || echo 1700)
+[ "$frei" -ge "$noetig" ] || { echo "Zu wenig Speicherplatz für die Tests: $frei MB frei, $noetig MB nötig."; exit 2; }
 if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
   L=$(mktemp -d "${TMPDIR:-/tmp}/bblogs.XXXXXX"); rc=0; declare -A J
   # Wellen, damit zwei Kerne und 4 GB RAM reichen
-  for welle in "sperre stoerung standard" "sicherung schutz" "platte wartung"; do
+  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche"; do
     for t in $welle; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
     for t in $welle; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
   done
@@ -27,7 +30,8 @@ case $TEIL in
   schutz) G=5 ;;
   wartung) G=6 ;;
   platte) G=7 ;;
-  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung]"; exit 2 ;;
+  oberflaeche) G=8 ;;
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche]"; exit 2 ;;
 esac
 P=bbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/bbtest.XXXXXX"); FEHLER=0
 UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
@@ -92,7 +96,14 @@ node() { # standort iface domain
 }
 api() { in_ node-$1 node api "${@:2}"; } # standort methode pfad [json]
 feld() { docker exec -i $P-geraet jq -r "$1"; }
-netz a "$IFA"; netz b "$IFB"; node a "$IFA" example.com; node b "$IFB" example.org
+netz a "$IFA"; netz b "$IFB"; node b "$IFB" example.org
+if [ $TEIL = oberflaeche ]; then # A beginnt leer, wie frisch installiert
+  start node-a "${HART[@]}" --tmpfs /tmp:mode=1777 --network container:$P-wirt-a -v $P-config-a:/config -v $P-sock-a:/run/bb -v $P-daten-a:/daten \
+    -v "$T/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CURL_CA_BUNDLE=/ca.pem -e BB_LAN_IF=$IFA -e BB_DNS_ABSTAND=$ABSTAND \
+    -e BB_ACME_SERVER=https://pebble:14000/dir -e BB_ACME_DNS_WARTEN=1 bruderbackup-node:dev
+  . test/integration/oberflaeche.sh; exit $((FEHLER>0))
+fi
+node a "$IFA" example.com
 
 echo "== Einrichtung und Kopplung"
 pruef "beide Nodes starten ohne Tunnel-Angaben" sh -c "for s in a b; do i=0; until docker exec $P-node-\$s node api GET /api/einstellungen >/dev/null 2>&1; do i=\$((i+1)); [ \$i -lt 60 ] || exit 1; sleep .5; done; done"

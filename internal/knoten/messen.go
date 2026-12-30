@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"bruderbackup/internal/db"
+	"bruderbackup/internal/lager"
 )
 
 const (
 	takt    = 2 * time.Second
-	stunde  = int(time.Hour / takt)
 	rohTakt = 10 // Sekunden
 )
 
@@ -37,9 +37,12 @@ type messung struct {
 func (m *messung) neu(p Punkt) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.ring = append(m.ring, p); len(m.ring) > stunde {
-		m.ring = m.ring[len(m.ring)-stunde:]
+	m.ring = append(m.ring, p)
+	alt := 0 // nach Zeit kürzen: Nach einem Neustart liegen die Punkte weiter auseinander
+	for m.ring[alt].Zeit < p.Zeit-3600 {
+		alt++
 	}
+	m.ring = m.ring[alt:]
 	for c := range m.hoerer {
 		select {
 		case c <- p:
@@ -65,6 +68,22 @@ func (k *Knoten) Abonnieren() (bisher []Punkt, neu chan Punkt, ende func()) {
 	}
 }
 
+// platzJetzt nutzt die mitgezählten Größen, damit die Anzeige sofort stimmt.
+func (k *Knoten) platzJetzt(ctx context.Context) [4]float64 {
+	k.mess.mu.Lock()
+	p := k.mess.platz
+	k.mess.mu.Unlock()
+	if k.L.Bereit() != nil {
+		return [4]float64{}
+	}
+	for i, art := range []string{db.Eigene, db.Gast} {
+		_ = k.DB.QueryRowContext(ctx, "SELECT COALESCE(SUM(bytes),0) FROM repos WHERE art=?", art).Scan(&p[i])
+	}
+	p[3] = float64(max(0, k.L.Frei()+lager.Reserve))
+	return p
+}
+
+// belegungAbgleichen zählt die Rückfallstände, denn dort ändert sich nur selten etwas.
 func (k *Knoten) belegungAbgleichen() {
 	if k.L.Bereit() != nil {
 		return
@@ -75,7 +94,7 @@ func (k *Knoten) belegungAbgleichen() {
 		return
 	}
 	k.mess.mu.Lock()
-	k.mess.platz = [4]float64{float64(b["eigene"]), float64(b["gast"]), float64(b["rueckfall"]), float64(max(0, k.L.Frei()))}
+	k.mess.platz[2] = float64(b["rueckfall"])
 	k.mess.mu.Unlock()
 }
 
@@ -110,9 +129,7 @@ func (k *Knoten) schleifeMessen(ctx context.Context) {
 			belegt = jetzt.Unix()
 			go k.belegungAbgleichen()
 		}
-		k.mess.mu.Lock()
-		p.P = k.mess.platz
-		k.mess.mu.Unlock()
+		p.P = k.platzJetzt(ctx)
 		k.mess.neu(p)
 
 		if s := p.Zeit / rohTakt * rohTakt; s != sammel.Zeit {
@@ -238,7 +255,14 @@ func (k *Knoten) Verlauf(ctx context.Context, von, bis int64) (stufe int64, wert
 	default:
 		stufe = 3600
 	}
-	r, err := k.DB.QueryContext(ctx, "SELECT reihe,zeit,wert FROM messwerte WHERE stufe=? AND zeit>=? AND zeit<=? ORDER BY reihe,zeit", stufe, von, bis)
+	if stufe > rohTakt { // sonst fehlten die Minuten seit der letzten Verdichtung
+		if err := verdichten(k.DB, time.Now().Unix()); err != nil {
+			return 0, nil, err
+		}
+	}
+	// Werte je Gerät gibt es nur ab Minutenauflösung.
+	r, err := k.DB.QueryContext(ctx, `SELECT reihe,zeit,wert FROM messwerte WHERE (stufe=? OR (stufe=60 AND ?=10 AND reihe LIKE 'g:%'))
+		AND zeit>=? AND zeit<=? ORDER BY reihe,zeit`, stufe, stufe, von, bis)
 	if err != nil {
 		return 0, nil, err
 	}

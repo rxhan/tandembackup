@@ -27,7 +27,7 @@ type Ionos struct {
 }
 
 // ErrNichtEingerichtet heißt: Es ist keine Update-URL hinterlegt.
-var ErrNichtEingerichtet = errors.New("BB_DYNDNS_URL ist nicht eingetragen")
+var ErrNichtEingerichtet = errors.New("Es ist noch keine Update-URL für DynDNS eingetragen")
 
 // SetzeAAAA meldet die Adresse an IONOS. Fehler enthalten nie die geheime URL.
 func (i Ionos) SetzeAAAA(ctx context.Context, a netip.Addr) error {
@@ -36,14 +36,14 @@ func (i Ionos) SetzeAAAA(ctx context.Context, a netip.Addr) error {
 	}
 	u, err := url.Parse(i.UpdateURL)
 	if err != nil {
-		return errors.New("BB_DYNDNS_URL ist ungültig")
+		return errors.New("Die Update-URL für DynDNS ist ungültig")
 	}
 	q := u.Query()
 	q.Set("ipv6", a.String())
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return errors.New("BB_DYNDNS_URL ist ungültig")
+		return errors.New("Die Update-URL für DynDNS ist ungültig")
 	}
 	c := i.Client
 	if c == nil {
