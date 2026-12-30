@@ -1,6 +1,6 @@
 # BruderBackup
 
-Repository auf GitHub: `rxhan/tandembackup` (noch nicht angelegt, Push nur nach Freigabe).
+Repository auf GitHub: `rxhan/tandembackup` (Push nur nach Freigabe; `main` nimmt nur Änderungen mit grüner CI an).
 
 Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 

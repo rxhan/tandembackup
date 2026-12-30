@@ -66,8 +66,10 @@ pruef "Tunnel zwischen zwei neuen Nodes" warte 60 beide
 echo neuer | docker exec -i $P-geraet sh -c 'cat >/quelle/nach-update2'
 pruef "Sicherung mit zwei neuen Nodes" lauf_auf geraet sicherung
 pruef "Übertragung mit zwei neuen Nodes" warte 60 synchron
-platte b gast snapshots --json >"$T/snaps" 2>"$T/snapsfehler"
-pruef "Repository beim Bruder vollständig, alte und neue Stände" sh -c "cat $T/snapsfehler; docker exec -i $P-geraet jq -c '[.[].time]' <$T/snaps; [ \$(docker exec -i $P-geraet jq length <$T/snaps) = 3 ]"
+platte b gast snapshots --json >"$T/snaps" 2>"$T/snapsfehler"; platte a eigene snapshots --json >"$T/snapsa" 2>>"$T/snapsfehler"
+ids() { docker exec -i $P-geraet jq -r '.[].id' <"$1" | sort; }; ids "$T/snaps" >"$T/idb"; ids "$T/snapsa" >"$T/ida"
+# Der Plan kann vor der ersten Sicherung von Hand schon gelaufen sein: mindestens drei Stände
+pruef "Repository beim Bruder vollständig, alte und neue Stände" sh -c "cat $T/snapsfehler; diff $T/ida $T/idb && [ \$(wc -l <$T/idb) -ge 3 ]"
 pruef "Repository beim Bruder besteht restic check" platte b gast check --read-data
 
 echo "== Erstbefüllung der Kopie über eine USB-Platte"
@@ -144,6 +146,8 @@ pruef "Node nimmt keine Aufträge außerhalb der festen Liste an" sh -c "! docke
 echo "== Beide Geräte sichern dieselben neuen Daten gleichzeitig"
 in_ geraet sh -c 'head -c 40m /dev/urandom >/quelle/gleich'; in_ geraet cat /quelle/gleich | docker exec -i $P-zwei sh -c 'cat >/quelle/gleich'
 g geraet sichern & g zwei sichern; wait $!; sleep 2; warte 60 ruhe geraet; warte 60 ruhe zwei; v=$(mb a eigene)
+beide_ok() { [ "$(api a GET /api/berichte | feld '[.[]|select(.art=="sicherung")]|sort_by(.id)|.[-2:]|map("\(.geraet) \(.ok)")|unique|length')" = 2 ] && [ "$(api a GET /api/berichte | feld '[.[]|select(.art=="sicherung")]|sort_by(.id)|.[-2:]|map(.ok==true or .ok==1)|all')" = true ]; }
+pruef "beide gleichzeitigen Sicherungen erfolgreich" beide_ok
 pruef "Aufräumen danach" lauf_auf geraet wartung
 echo "     vor dem Aufräumen $v MB, danach $(mb a eigene) MB"
 pruef "nach dem Aufräumen liegt alles nur einmal da" [ $(mb a eigene) -lt 190 ]

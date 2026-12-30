@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -79,6 +80,7 @@ type Agent struct {
 	mu         sync.Mutex
 	z          Zustand
 	arbeit     sync.Mutex // immer nur eine restic-Aufgabe
+	senden     sync.Mutex // Berichte einzeln nacheinander
 	laeuft     Lauf
 	log        []Protokollzeile
 	client     *http.Client
@@ -151,7 +153,10 @@ func (a *Agent) datei(n string) string { return filepath.Join(a.Ordner, n) }
 func (a *Agent) lies() Zustand {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.z
+	z := a.z // Maps kopieren: Aufgaben schreiben parallel
+	z.Letzte, z.Versuch = maps.Clone(z.Letzte), maps.Clone(z.Versuch)
+	z.Bekannt, z.Geloescht, z.Akzeptiert = maps.Clone(z.Bekannt), maps.Clone(z.Geloescht), maps.Clone(z.Akzeptiert)
+	return z
 }
 
 func (a *Agent) aendere(f func(*Zustand)) error {
@@ -432,16 +437,30 @@ func (a *Agent) Starten(ctx context.Context) error {
 }
 
 func (a *Agent) planen(ctx context.Context) {
-	z := a.lies()
-	if !z.RepoBereit || !z.Bestaetigt || !a.arbeit.TryLock() {
+	// Die Sperre bleibt von der Prüfung bis zum Ende der Sicherung. Sonst liefe
+	// eine Sicherung doppelt, die inzwischen von Hand gestartet wurde.
+	if !a.arbeit.TryLock() {
 		return
 	}
-	a.arbeit.Unlock()
+	uebergeben := false
+	defer func() {
+		if !uebergeben {
+			a.arbeit.Unlock()
+		}
+	}()
+	z := a.lies()
+	if !z.RepoBereit || !z.Bestaetigt {
+		return
+	}
 	jetzt := time.Now()
 	for _, p := range z.Plaene {
 		if p.Aktiv && !faellig(p.Zeit, z.Letzte[p.Name], jetzt).After(jetzt) && jetzt.Unix()-z.Versuch[p.Name] >= 1800 {
 			if a.nodeDa(ctx) { // unterwegs: warten, bis das Gerät wieder zu Hause ist
-				go a.Sichern(ctx, p)
+				uebergeben = true
+				go func() {
+					defer a.arbeit.Unlock()
+					a.sichere(ctx, p)
+				}()
 			}
 			return
 		}
@@ -541,6 +560,8 @@ func (a *Agent) berichten(ctx context.Context, b protokoll.Bericht) {
 }
 
 func (a *Agent) berichteSenden(ctx context.Context) {
+	a.senden.Lock() // sonst ginge derselbe Bericht zweimal hinaus
+	defer a.senden.Unlock()
 	for {
 		z := a.lies()
 		if len(z.Offen) == 0 {

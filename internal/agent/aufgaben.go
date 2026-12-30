@@ -23,6 +23,11 @@ import (
 func (a *Agent) aufgabe(ctx context.Context, art, plan, titel string, f func(*protokoll.Bericht) error) error {
 	a.arbeit.Lock()
 	defer a.arbeit.Unlock()
+	return a.ausfuehren(ctx, art, plan, titel, f)
+}
+
+// ausfuehren erwartet, dass a.arbeit schon gehalten wird.
+func (a *Agent) ausfuehren(ctx context.Context, art, plan, titel string, f func(*protokoll.Bericht) error) error {
 	a.setzeLauf(Lauf{Aktiv: true, Was: titel, Beginn: time.Now().Unix()})
 	defer a.setzeLauf(Lauf{})
 	b := protokoll.Bericht{Art: art, Plan: plan, Start: time.Now().Unix()}
@@ -51,7 +56,14 @@ func (a *Agent) anteil(f float64, details string) {
 
 // Sichern führt einen Sicherungsplan aus.
 func (a *Agent) Sichern(ctx context.Context, p Plan) {
-	_ = a.aufgabe(ctx, protokoll.Sicherung, p.Name, "Sicherung „"+p.Name+"“", func(b *protokoll.Bericht) error {
+	a.arbeit.Lock()
+	defer a.arbeit.Unlock()
+	a.sichere(ctx, p)
+}
+
+// sichere erwartet, dass a.arbeit schon gehalten wird.
+func (a *Agent) sichere(ctx context.Context, p Plan) {
+	_ = a.ausfuehren(ctx, protokoll.Sicherung, p.Name, "Sicherung „"+p.Name+"“", func(b *protokoll.Bericht) error {
 		_ = a.aendere(func(z *Zustand) { z.Versuch[p.Name] = time.Now().Unix() })
 		var da protokoll.Bereit
 		if err := a.ruf(ctx, http.MethodGet, "/agent/bereit", nil, &da); err != nil {
