@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Integrationstest Phase 1: zwei Standorte mit den echten Images.
+#
+#   Netz A --- Router --- Netz B      "aussen" hängt ebenfalls am Router
+#
+# Jeder Standort ist ein "Wirt"-Container. netz und node teilen sich dessen
+# Netzwerk, so wie sie sich in Produktion das Netz des Hosts teilen.
+# Am echten Host, an echter Firewall und echtem DNS wird nichts verändert.
+set -uo pipefail
+export LC_ALL=C
+cd "$(dirname "$0")/../.."
+TEIL=${1:-alle}
+if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
+  L=$(mktemp -d "${TMPDIR:-/tmp}/bblogs.XXXXXX"); rc=0; declare -A J
+  for t in sperre stoerung standard; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
+  for t in sperre stoerung standard; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
+  rm -rf "$L"; exit $rc
+fi
+case $TEIL in
+  sperre) G=1 ;;
+  stoerung) G=2 ;;
+  standard) G=3; ABSTAND=60; UEBERGANG=300 ;; # Werte wie in Produktion
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard]"; exit 2 ;;
+esac
+P=bbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/bbtest.XXXXXX"); FEHLER=0
+UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
+PORT=41820; WEB=8443; STATUS=8081; TA=fd00:bb::1; TB=fd00:bb::2
+
+ok()  { echo "OK   $*"; }
+bad() { echo "FAIL $*"; FEHLER=$((FEHLER+1)); }
+pruef() { local t=$1; shift; if "$@" >"$T/aus" 2>&1; then ok "$t"; else bad "$t"; sed 's/^/     | /' "$T/aus" | tail -8; fi; }
+nicht() { ! "$@"; }
+warte() { local s=$1 ende; ende=$(($(date +%s)+s)); shift; until "$@" >/dev/null 2>&1; do [ "$(date +%s)" -lt $ende ] || return 1; sleep .5; done; }
+in_() { docker exec "$P-$1" "${@:2}"; }
+aufraeumen() {
+  docker ps -aq --filter "label=$P" | xargs -r docker rm -fv >/dev/null 2>&1
+  docker volume ls -q --filter "label=$P" | xargs -r docker volume rm >/dev/null 2>&1
+  docker network ls -q --filter "label=$P" | xargs -r docker network rm >/dev/null 2>&1
+  rm -rf "$T"
+}
+trap aufraeumen EXIT
+start() { docker run -d --label $P --name "$P-$1" "${@:2}" >/dev/null || { bad "Start $1"; exit 1; }; }
+
+netzwerk() { docker network create --label $P --internal "$@" >/dev/null || exit 1; }
+netzwerk --subnet 172.31.$((240+G)).0/24 $P-infra
+netzwerk --ipv6 --subnet 172.31.$((250+G)).0/28 --subnet 2001:db8:${G}a::/64 --gateway 2001:db8:${G}a::fff $P-a
+netzwerk --ipv6 --subnet 172.31.$((250+G)).16/28 --subnet 2001:db8:${G}b::/64 --gateway 2001:db8:${G}b::fff $P-b
+netzwerk --ipv6 --subnet 172.31.$((250+G)).32/28 --subnet 2001:db8:${G}f::/64 --gateway 2001:db8:${G}f::fff $P-aussen
+
+V6=(--sysctl net.ipv6.conf.all.disable_ipv6=0 --cap-add NET_ADMIN --dns 172.31.$((240+G)).2)
+start fakes --network $P-infra --ip 172.31.$((240+G)).2 -e FAKE_IP=172.31.$((240+G)).2 -e PEBBLE_IP=172.31.$((240+G)).3 bruderbackup-fakes:dev
+start pebble --network $P-infra --ip 172.31.$((240+G)).3 -e PEBBLE_VA_NOSLEEP=1 -e PEBBLE_WFE_NONCEREJECT=0 \
+  ghcr.io/letsencrypt/pebble:latest@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef -config test/config/pebble-config.json -dnsserver 172.31.$((240+G)).2:53
+start router "${V6[@]}" --network $P-aussen --ip6 2001:db8:${G}f::1 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
+docker network connect --ip6 2001:db8:${G}a::1 $P-a $P-router; docker network connect --ip6 2001:db8:${G}b::1 $P-b $P-router
+start aussen "${V6[@]}" --network $P-aussen --ip6 2001:db8:${G}f::66 bruderbackup-werkzeug:dev
+start geraet "${V6[@]}" --network $P-a --ip6 2001:db8:${G}a::20 bruderbackup-werkzeug:dev
+start wirt-a "${V6[@]}" --network $P-a --ip6 2001:db8:${G}a::10 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
+start wirt-b "${V6[@]}" --network $P-b --ip6 2001:db8:${G}b::10 --sysctl net.ipv6.conf.all.forwarding=1 bruderbackup-werkzeug:dev
+for s in a b; do docker network connect $P-infra $P-wirt-$s; done
+iface() { in_ "$1" ip -o -6 addr | awk -v p="$2" 'index($4,p)==1{print $2; exit}'; }
+standardweg() { in_ "$1" ip -6 route replace default via "$2"; }
+standardweg wirt-a 2001:db8:${G}a::1; standardweg geraet 2001:db8:${G}a::1
+standardweg wirt-b 2001:db8:${G}b::1; standardweg aussen 2001:db8:${G}f::1
+IFA=$(iface wirt-a 2001:db8:${G}a::10); IFB=$(iface wirt-b 2001:db8:${G}b::10)
+warte 10 docker cp $P-fakes:/tmp/ca.pem "$T/ca1.pem"; docker cp $P-pebble:/test/certs/pebble.minica.pem "$T/ca2.pem" >/dev/null 2>&1
+cat "$T/ca1.pem" "$T/ca2.pem" >"$T/ca.pem"; chmod 755 "$T"; chmod 644 "$T/ca.pem"
+fake() { in_ router true; docker exec $P-werk curl -sf "http://172.31.$((240+G)).2:8000/$1"; }
+start werk --network $P-infra bruderbackup-werkzeug:dev
+
+HART=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
+for s in a b; do for v in state config sock; do docker volume create --label $P $P-$v-$s >/dev/null; done; done
+schluessel() { docker run --rm --label $P "${HART[@]}" -v $P-state-$1:/state bruderbackup-netz:dev schluessel; }
+KA=$(schluessel a); KB=$(schluessel b); PSK=$(docker run --rm --label $P "${HART[@]}" bruderbackup-netz:dev psk)
+netz() { # standort iface eigene_tunneladr andere key
+  start netz-$1 "${HART[@]}" --cap-add NET_ADMIN --network container:$P-wirt-$1 -v $P-state-$1:/state -v $P-sock-$1:/run/bb \
+    -e BB_LAN_IF=$2 -e BB_WG_PORT=$PORT -e BB_PEER_WG_PORT=$PORT -e BB_TUNNEL_ADDR=$3 -e BB_PEER_TUNNEL_ADDR=$4 \
+    -e BB_PEER_PUBLIC_KEY=$5 -e BB_PSK=$PSK -e BB_ALTE_ADRESSE=${UEBERGANG}s bruderbackup-netz:dev
+}
+node() { # standort iface eigene andere domain bruderdomain
+  start node-$1 "${HART[@]}" --tmpfs /tmp:mode=1777 --network container:$P-wirt-$1 -v $P-config-$1:/config -v $P-sock-$1:/run/bb \
+    -v "$T/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CURL_CA_BUNDLE=/ca.pem \
+    -e BB_LAN_IF=$2 -e BB_TUNNEL_ADDR=$3 -e BB_PEER_TUNNEL_ADDR=$4 -e BB_DOMAIN=$5 -e BB_HOSTNAME=node.$5 -e BB_PEER_HOSTNAME=node.$6 \
+    -e BB_DNS_ABSTAND=${ABSTAND}s -e "BB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1" \
+    -e BB_IONOS_PREFIX=prefix-$1 -e BB_IONOS_SECRET=secret-$1 \
+    -e BB_ACME_SERVER=https://pebble:14000/dir -e BB_ACME_DNS_WARTEN=1 bruderbackup-node:dev
+}
+netz a "$IFA" $TA $TB "$KB"; netz b "$IFB" $TB $TA "$KA"
+node a "$IFA" $TA $TB example.com example.org; node b "$IFB" $TB $TA example.org example.com
+
+status_ab() { in_ wirt-a curl -sf -m 2 "http://[$TB]:$STATUS/v1/status"; }
+status_ba() { in_ wirt-b curl -sf -m 2 "http://[$TA]:$STATUS/v1/status"; }
+beide() { status_ab && status_ba; }
+wert() { in_ netz-a nft list counter inet bruderbackup "$1" | awk '/packets/{print $2}'; }
+gestiegen() { local v; v=$(wert "$1"); shift; "$@" >/dev/null 2>&1; sleep .3; [ "$(wert "$Z")" -gt "$v" ]; }
+sende() { in_ "$1" sh -c "for i in 1 2 3; do echo x | socat -u - 'UDP6-SENDTO:[$2]:$PORT'; done"; }
+
+echo "== Verbindungsaufbau"
+pruef "Tunnel steht, beide Adressen kamen per DynDNS und DNS" warte $((ABSTAND+60)) beide
+fake liste >"$T/liste"
+pruef "DynDNS hat beide AAAA-Einträge gesetzt" sh -c "grep -q 'node.example.com AAAA 2001:db8:${G}a::10' $T/liste && grep -q 'node.example.org AAAA 2001:db8:${G}b::10' $T/liste"
+pruef "große Antwort kommt durch den Tunnel (MTU)" sh -c "[ \$(docker exec $P-wirt-a curl -sf -m 5 'http://[$TB]:$STATUS/v1/probe' | wc -c) = 32768 ]"
+
+if [ $TEIL = sperre ]; then
+echo "== Zertifikat"
+aussteller() { in_ node-$1 sh -c "echo | openssl s_client -connect 127.0.0.1:$WEB -servername node.$2 2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName" >"$T/z-$1"; grep -q Pebble "$T/z-$1" && grep -qF "*.$2" "$T/z-$1"; }
+pruef "Wildcard-Zertifikat A über acme.sh und IONOS-Nachbau" warte 60 aussteller a example.com
+pruef "Wildcard-Zertifikat B über acme.sh und IONOS-Nachbau" warte 60 aussteller b example.org
+pruef "TXT-Einträge wieder entfernt" nicht grep -q TXT <(fake liste)
+fi
+
+if [ $TEIL = sperre ]; then
+echo "== Sperre"
+Z=fremd_wg
+pruef "Pakete von fremder Adresse an den WireGuard-Port werden verworfen" gestiegen $Z sende aussen 2001:db8:${G}a::10
+v=$(wert $Z); sende wirt-b 2001:db8:${G}a::10; sleep .3
+pruef "Pakete vom Bruder werden nicht verworfen" [ "$(wert $Z)" = "$v" ]
+# Stärkster Fall: Angreifer besitzt den Schlüssel des Bruders, sitzt aber an fremder Adresse.
+docker run --rm --label $P -v $P-state-b:/s:ro bruderbackup-werkzeug:dev cat /s/private.key | docker exec -i $P-aussen sh -c 'umask 077; cat >/tmp/k'
+echo "$PSK" | docker exec -i $P-aussen sh -c 'umask 077; cat >/tmp/p'
+dieb() { in_ aussen sh -c "ip link add wgx type wireguard; wg set wgx private-key /tmp/k peer '$KA' preshared-key /tmp/p endpoint '[2001:db8:${G}a::10]:$PORT' allowed-ips ::/0 persistent-keepalive 1; ip link set wgx up"; sleep 7; in_ aussen wg show wgx latest-handshakes | awk '{exit $2!=0}'; }
+pruef "gestohlener Schlüssel des Bruders nützt von fremder Adresse nichts" dieb
+pruef "Tunnel des echten Bruders steht weiter" warte 10 beide
+fi
+
+if [ $TEIL = sperre ]; then
+echo "== Erreichbarkeit"
+in_ aussen nmap -6 -Pn -n -T4 --min-rate 3000 --max-retries 1 -p- -oG - 2001:db8:${G}a::10 >"$T/scan" 2>&1
+pruef "Portscan von außen (alle 65535 TCP-Ports): keiner offen" sh -c "grep -q 'Status: Up' $T/scan && ! grep -q '/open/' $T/scan"
+pruef "Gegenprobe: Weboberfläche ist im Heimnetz erreichbar" in_ geraet curl -skf -m 3 "https://[2001:db8:${G}a::10]:$WEB/healthz"
+in_ wirt-b nmap -6 -Pn -n -T4 --min-rate 3000 --max-retries 1 -p- -oG - $TA >"$T/scan2" 2>&1
+pruef "Portscan durch den Tunnel: nur die Status-API offen" sh -c "[ \"\$(grep -o '[0-9]*/open/' $T/scan2)\" = '$STATUS/open/' ]"
+# Böswilliger Bruder hebt seine eigenen AllowedIPs auf und zielt ins Heimnetz von A.
+in_ geraet ip -6 route add $TB via 2001:db8:${G}a::10
+in_ netz-b wg set bb0 peer "$KA" allowed-ips ::/0; in_ wirt-b ip -6 route add 2001:db8:${G}a::20/128 dev bb0 src $TB
+in_ geraet sh -c 'socat TCP6-LISTEN:7777,fork,reuseaddr SYSTEM:"echo da"' >/dev/null 2>&1 &
+sleep .5; Z=fremd_weiter
+pruef "Heimnetz ist durch den Tunnel nicht erreichbar" sh -c "! docker exec $P-wirt-b curl -s -m 3 'http://[2001:db8:${G}a::20]:7777'"
+pruef "… weil die Sperre es verwirft" sh -c "[ $(wert $Z) -gt 0 ]"
+in_ netz-b wg set bb0 peer "$KA" allowed-ips $TA/128; in_ wirt-b ip -6 route del 2001:db8:${G}a::20/128 dev bb0
+hafen() { [ "$(docker inspect -f '{{len .HostConfig.PortBindings}}' $P-netz-a $P-node-a | sort -u)" = 0 ] && nicht grep -qE '^ *ports:' compose.yaml; }
+pruef "keine veröffentlichten Docker-Ports" hafen
+fi
+
+if [ $TEIL = stoerung ]; then
+echo "== DNS-Störungen"
+setze() { fake "setze?name=node.example.org&$1"; }
+bleibt() { sleep $((ABSTAND+2)); in_ netz-a nft list set inet bruderbackup gegenstelle | tee "$T/set" | grep -q "2001:db8:${G}b::10" && ! grep -q "2001:db8:${G}f::" "$T/set" && beide; }
+docker stop -t 1 $P-node-b >/dev/null # sonst repariert B seinen Eintrag sofort selbst
+nur_wg() { sleep $((ABSTAND+2)); in_ netz-a nft list set inet bruderbackup gegenstelle >"$T/set"; [ "$(grep -o '2001:[0-9a-f:]*' "$T/set")" = 2001:db8:${G}b::10 ]; }
+setze "aaaa=2001:db8:${G}f::66&aaaa=2001:db8:${G}f::67" >/dev/null; pruef "mehrere Einträge: abgelehnt, alte Adresse bleibt" nur_wg
+setze "aaaa=fd00::66" >/dev/null;                            pruef "keine globale Adresse: abgelehnt, alte Adresse bleibt" nur_wg
+setze "aaaa=" >/dev/null;                                    pruef "leere Antwort: alte Adresse bleibt" nur_wg
+docker start $P-node-b >/dev/null; warte 20 beide
+docker pause $P-fakes >/dev/null
+pruef "DNS-Ausfall: Tunnel und Sperre bleiben" bleibt
+Z=fremd_wg; pruef "DNS-Ausfall: fremde Pakete weiter verworfen" gestiegen $Z sende aussen 2001:db8:${G}a::10
+docker restart -t 2 $P-netz-a >/dev/null
+pruef "Neustart von netz bei DNS-Ausfall: letzte Adresse bekannt, Tunnel steht wieder" warte 40 beide
+docker unpause $P-fakes >/dev/null
+fi
+
+if [ $TEIL != sperre ]; then
+echo "== Adresswechsel an beiden Standorten zugleich"
+wechsel() { # standort iface
+  in_ router sh -c "ip -6 addr add 2001:db8:${G}${1}1::1/64 dev \$(ip -o -6 addr | awk '/2001:db8:${G}$1::1\//{print \$2}')"
+  in_ wirt-$1 sh -c "ip -6 addr add 2001:db8:${G}${1}1::10/64 dev $2 nodad && ip -6 addr del 2001:db8:${G}$1::10/64 dev $2 && ip -6 route replace default via 2001:db8:${G}${1}1::1"
+}
+wechsel a "$IFA"; wechsel b "$IFB"; t0=$(date +%s)
+neu() { fake liste | grep -q "2001:db8:${G}a1::10" && fake liste | grep -q "2001:db8:${G}b1::10" && beide; }
+pruef "Tunnel steht nach Wechsel beider Adressen von selbst wieder" warte 300 neu
+echo "     Dauer: $(($(date +%s)-t0)) s bei DNS-Abstand ${ABSTAND} s"
+if [ $TEIL = stoerung ]; then
+sleep "$UEBERGANG"
+pruef "alte Adresse ist nach der Übergangszeit gesperrt" sh -c "docker exec $P-netz-a nft list set inet bruderbackup gegenstelle | grep -q '2001:db8:${G}b1::10' && ! docker exec $P-netz-a nft list set inet bruderbackup gegenstelle | grep -q '2001:db8:${G}b::10'"
+fi
+fi
+
+echo "== Diagnose, Rechte, Geheimnisse"
+in_ node-a node diagnose >"$T/diag" 2>&1; sed 's/^/     /' "$T/diag"
+pruef "Diagnose ohne Fehler, Portfreigabe als nicht prüfbar" sh -c "! grep '^\[FEHLER' $T/diag && grep -q 'NOCH NICHT PRÜFBAR\] Portfreigabe' $T/diag"
+in_ netz-a nft delete table inet bruderbackup
+pruef "gelöschte Firewall-Tabelle wird wiederhergestellt" warte 15 in_ netz-a nft list chain inet bruderbackup wireguard
+pruef "node läuft ohne Root und ohne Capabilities" sh -c "docker exec $P-node-a sh -c 'id -u; grep CapEff /proc/1/status' | tr -d '\n' | grep -qE '^10001CapEff:.0+$'"
+for s in a b; do docker logs $P-node-$s; docker logs $P-netz-$s; done >"$T/logs" 2>&1; cat "$T/diag" >>"$T/logs"
+pruef "keine Geheimnisse in Logs und Diagnose" sh -c "[ -s $T/logs ] && ! grep -qE 'token-[ab]|secret-[ab]' $T/logs && ! grep -qF '$PSK' $T/logs"
+[ $FEHLER = 0 ] || { echo "--- Logs"; tail -25 "$T/logs"; [ -z "${ACME_LOG:-}" ] || in_ node-a tail -20 /config/tls/acme-ausgabe.txt; }
+echo; [ $FEHLER = 0 ] && echo "Alle Prüfungen bestanden." || { echo "$FEHLER Prüfung(en) gescheitert."; exit 1; }

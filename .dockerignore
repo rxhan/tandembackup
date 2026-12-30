@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!test/integration/fakes
+!test/integration/*.pem

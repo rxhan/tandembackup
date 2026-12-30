@@ -11,6 +11,20 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 - Kein Zugriff auf echte Firewall, echtes DNS oder echte Datenträger ohne Freigabe. Kein Push ohne Freigabe.
 - Nichts als funktionierend beschreiben, was nicht ausgeführt wurde.
 
+## Aufbau
+- `cmd/netz`: Container mit `NET_ADMIN`. Verwaltet nur `bb0` und die Tabelle `inet bruderbackup`.
+- `cmd/node`: Container ohne Rechte. Web, DNS-Abgleich, DynDNS, Zertifikate, Diagnose.
+- `internal/netzapi`: einzige Schnittstelle zwischen beiden (Unix-Socket), bewusst klein halten.
+- Beide laufen im Host-Netz. Nie `ports:` in `compose.yaml` verwenden.
+- Neue Einstellungen: `internal/config` samt Test, `compose.yaml`, `.env.example`.
+
+## Befehle
+    go vet ./... && go test ./...
+    docker build --target netz -t bruderbackup-netz:dev . && docker build --target node -t bruderbackup-node:dev .
+    docker build -f test/integration/Dockerfile --target fakes -t bruderbackup-fakes:dev .
+    docker build -f test/integration/Dockerfile --target werkzeug -t bruderbackup-werkzeug:dev .
+    bash test/integration/lauf.sh [sperre|stoerung|standard]   # ohne Angabe: alle parallel, rund 3,5 min
+
 ## Prototyp (Phase 0)
 Braucht `restic` 0.20.0, `rest-server` 0.15.0 und das gebaute Programm im `PATH`.
 

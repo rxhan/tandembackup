@@ -1,0 +1,18 @@
+version: "2"
+linters:
+  enable: [gosec, bodyclose, errorlint, misspell]
+  settings:
+    gosec:
+      excludes: [G304] # Pfade stammen aus festen Ordnern, nicht aus Eingaben
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1005"] # deutsche Fehlertexte beginnen groß
+    errcheck:
+      exclude-functions: ["(*os.File).Close", "(net.Conn).Close"]
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      - path: test/integration/fakes
+        linters: [gosec]
+      - path: internal/firewall|internal/diagnose|internal/config
+        linters: [gosec]
+        text: "G115"

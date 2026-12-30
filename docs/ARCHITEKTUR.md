@@ -1,6 +1,6 @@
 # BruderBackup – Architektur (Phase 0)
 
-Stand: 30.12.2026. Status: **Entwurf, wartet auf Freigabe.**
+Stand: 30.12.2026. Status: **freigegeben, einschließlich der fünf Änderungen aus Abschnitt 9.** Phase 1 ist umgesetzt.
 
 Kennzeichnung: **[belegt]** = im Prototyp ausgeführt, **[Quelle]** = in Doku oder Quellcode gelesen, **[offen]** = noch nicht geprüft.
 
@@ -8,7 +8,7 @@ Kennzeichnung: **[belegt]** = im Prototyp ausgeführt, **[Quelle]** = in Doku od
 
 - Die Weiterleitung ohne Schlüssel funktioniert mit unverändertem `restic` 0.20.0 und `rest-server` 0.15.0. **[belegt]**
 - Eigenentwicklung statt Backrest (Abschnitt 8).
-- Die Vorgaben tragen. An fünf Stellen widersprechen sie sich oder lassen eine Lücke. Dafür brauche ich eine Entscheidung (Abschnitt 9).
+- Die Vorgaben tragen. An fünf Stellen widersprechen sie sich oder lassen eine Lücke. Die Änderungen dazu sind freigegeben (Abschnitt 9).
 - Wichtigster neuer Befund: Im gemeinsamen Repository kann ein übernommenes Gerät zwar nichts löschen, aber **künftige Sicherungen anderer Geräte unbrauchbar machen** (Abschnitt 5.3). **[belegt]**
 
 ## 2. Aufbau
@@ -46,7 +46,7 @@ flowchart LR
 
 `node` und `netz` sprechen über einen Unix-Socket mit wenigen festen Befehlen (Peer setzen, Status lesen).
 
-**Warum Host-Netz auch für `node`:** Veröffentlichte Docker-Ports werden vor den Regeln der Host-Firewall umgeleitet **[Quelle]**. Ohne veröffentlichte Ports gibt es dieses Problem nicht, und die echte Absenderadresse bleibt sichtbar. Der Preis ist weniger Netzwerkisolation des Containers. Nachweis in Phase 1. **[offen]**
+**Warum Host-Netz auch für `node`:** Veröffentlichte Docker-Ports werden vor den Regeln der Host-Firewall umgeleitet **[Quelle]**. Ohne veröffentlichte Ports gibt es dieses Problem nicht, und die echte Absenderadresse bleibt sichtbar. Der Preis ist weniger Netzwerkisolation des Containers. Der Integrationstest prüft beides mit zwei nachgestellten Standorten **[belegt]**; der Start im Netz eines echten Hosts steht noch aus **[offen]**.
 
 **Zwei `rest-server`-Prozesse:** `--append-only` und `--max-size` gelten je Prozess, nicht je Nutzer **[Quelle]**. Deshalb läuft ständig eine Instanz mit Append-only und nur im Wartungsfenster eine zweite ohne. Beide lauschen nur auf `127.0.0.1` und verlangen ein bei jedem Start neu erzeugtes Zugangsgeheimnis. Das Gastkontingent setzt die Zugriffsschicht durch.
 
@@ -175,6 +175,19 @@ Zusätzlich bricht das Verwaltungsgerät vor `forget` ab, wenn Snapshots in der 
 
 In `nftables` ist ein `drop` endgültig, ein `accept` gilt nur für die eigene Tabelle. Sperrt eine vorhandene Host-Firewall den Port, können wir ihn nicht öffnen. Die Diagnose meldet das, ändert aber nichts.
 
+### Nachweise aus Phase 1
+
+Ausführen: `test/integration/lauf.sh`. Zwei Standorte mit den echten Images, dazu Router, Angreifer von außen, Test-DNS, nachgebaute IONOS-API und Pebble als Zertifizierungsstelle. **[belegt]**
+
+| Nachweis | Ergebnis |
+|---|---|
+| Beide IPv6-Adressen wechseln gleichzeitig | Tunnel steht nach 119 s wieder (DNS-Abstand 60 s) |
+| Angreifer mit gestohlenem WireGuard-Schlüssel und PSK an fremder Adresse | kein Handshake |
+| DNS-Ausfall, leere, mehrfache oder private Einträge | alte Adresse bleibt, Sperre bleibt |
+| Portscan von außen über alle TCP-Ports | keiner offen |
+| Portscan durch den Tunnel | nur die Status-API |
+| Bruder hebt seine eigene Beschränkung auf und zielt ins Heimnetz | verworfen |
+
 ### DNS und Zertifikate
 
 - **DynDNS:** `POST /dns/v1/dyndns` liefert eine Update-URL; Adressen werden als `ipv4=` und `ipv6=` angehängt **[Quelle]**. Die dokumentierte URL nutzt `ipv4.api.hosting.ionos.com`, das nur per IPv4 auflöst. Ob ein Aufruf nur mit `ipv6=` ungewollt den A-Record setzt, ist **[offen]** und braucht einen Test mit echtem Konto.
@@ -212,7 +225,7 @@ Empfehlung: **Eigenentwicklung**, ohne Code aus Backrest.
 
 ## 9. Entscheidungen
 
-### Änderungen am Auftrag, die dein OK brauchen
+### Freigegebene Änderungen am Auftrag
 
 1. **Signierte Löschliste** statt Löschung allein durch den Node (5.2).
 2. **Pfade und Dateinamen nur am Gerät.** Laut Abschnitt 2 und 6 soll die Weboberfläche Sicherungspläne verwalten und das Durchsuchen von Snapshots anzeigen. Kriterium 2 verlangt, dass auf dem Node keine Dateinamen zu finden sind. Vorschlag: Der Node zeigt nur Planname, Zeitplan, Größen und Fehlercodes. Pfade und Snapshot-Inhalte zeigt ausschließlich die lokale Oberfläche des Agents.
@@ -224,9 +237,9 @@ Empfehlung: **Eigenentwicklung**, ohne Code aus Backrest.
 
 | Frage | Nötig ab |
 |---|---|
-| Hat jeder Standort öffentliches IPv6 mit UDP-Freigabe? Ist es keiner, trägt das Konzept nicht | Phase 1 |
-| Router-Modelle, Node-Hardware mit RAM | Phase 1 |
-| Repository-Name, GitHub-Konto, Lizenz. Empfehlung: Apache-2.0, da kein Backrest-Code | Phase 1 |
+| Hat jeder Standort öffentliches IPv6 mit UDP-Freigabe? Ist es keiner, trägt das Konzept nicht | Test am echten Standort |
+| Router-Modelle, Node-Hardware mit RAM | Test am echten Standort |
+| Repository-Name (Lizenz: Apache-2.0, entschieden) | Veröffentlichung |
 | Datenträger, Dateisystem und Platz für den Bruder | Phase 2 |
 | Upload und Datenmenge (Erstbefüllung per USB oder Leitung) | Phase 2 |
 | Welches Gerät je Haushalt läuft oft genug als Verwaltungsgerät? | Phase 2 |
