@@ -3,7 +3,7 @@
 #   sudo ./install.sh /mnt/backup              prüfen, .env anlegen, starten
 #   sudo ./install.sh /mnt/backup --pruefen    nur prüfen, nichts verändern
 #   --trotzdem   Systemdatenträger oder SD-Karte als Speicherort erlauben
-# Verändert auf dem Host: den Unterordner "bruderbackup" am Speicherort, die Datei .env
+# Verändert auf dem Host: den Unterordner "tandembackup" am Speicherort, die Datei .env
 # in diesem Ordner und die beiden Container. Firewall-Regeln fasst es nicht an.
 set -eu
 cd "$(dirname "$0")"
@@ -31,8 +31,8 @@ if [ -z "$adressen" ]; then schlecht "Keine öffentliche IPv6-Adresse. Im Router
 elif [ -z "$(echo "$adressen" | grep -v temporary)" ]; then warn "Nur wechselnde IPv6-Adressen (Privacy Extensions). Die Portfreigabe braucht eine feste: sudo sysctl -w net.ipv6.conf.$schnitt.use_tempaddr=0"
 else gut "Öffentliche IPv6-Adresse an $schnitt"; fi
 
-port=$(sed -n 's/^BB_WEB_PORT=//p' .env 2>/dev/null || true); port=${port:-8443}
-if [ ! -e .env ] && grep -qi ":$(printf %04X "$port") [0:]* 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null; then schlecht "Port $port ist belegt. In .env.example bei BB_WEB_PORT einen anderen eintragen."; else gut "Port $port für die Weboberfläche"; fi
+port=$(sed -n 's/^TB_WEB_PORT=//p' .env 2>/dev/null || true); port=${port:-8443}
+if [ ! -e .env ] && grep -qi ":$(printf %04X "$port") [0:]* 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null; then schlecht "Port $port ist belegt. In .env.example bei TB_WEB_PORT einen anderen eintragen."; else gut "Port $port für die Weboberfläche"; fi
 
 if [ ! -d "$ziel" ]; then schlecht "Den Ordner $ziel gibt es nicht. Bitte den Datenträger einhängen."
 else
@@ -52,8 +52,8 @@ fi
 
 if [ -e .env ]; then echo "Die vorhandene Datei .env bleibt unverändert."
 else
-	(umask 077; sed "s|^BB_SPEICHER=.*|BB_SPEICHER=$ziel/bruderbackup|" .env.example >.env)
-	mkdir -p "$ziel/bruderbackup"; chown 10001:10001 "$ziel/bruderbackup"; chmod 700 "$ziel/bruderbackup"
+	(umask 077; sed "s|^TB_SPEICHER=.*|TB_SPEICHER=$ziel/tandembackup|" .env.example >.env)
+	mkdir -p "$ziel/tandembackup"; chown 10001:10001 "$ziel/tandembackup"; chmod 700 "$ziel/tandembackup"
 fi
 docker compose up -d
 echo "Warte auf den Start …"

@@ -17,47 +17,47 @@ import (
 // Einstellungen liegen in der Datenbank. Eine gesetzte Umgebungsvariable (Tag
 // env) hat Vorrang. Felder mit geheim:"1" zeigt die Oberfläche nur maskiert.
 type Einstellungen struct {
-	Name       string `json:"name" env:"BB_NAME"`
-	Domain     string `json:"domain" env:"BB_DOMAIN"`
-	Hostname   string `json:"hostname" env:"BB_HOSTNAME"`
-	WGPort     int    `json:"wg_port" env:"BB_WG_PORT"`
-	WGMTU      int    `json:"wg_mtu" env:"BB_WG_MTU"`
-	Tunnel     string `json:"tunnel" env:"BB_TUNNEL_ADDR"`
-	PeerTunnel string `json:"peer_tunnel" env:"BB_PEER_TUNNEL_ADDR"`
+	Name       string `json:"name" env:"TB_NAME"`
+	Domain     string `json:"domain" env:"TB_DOMAIN"`
+	Hostname   string `json:"hostname" env:"TB_HOSTNAME"`
+	WGPort     int    `json:"wg_port" env:"TB_WG_PORT"`
+	WGMTU      int    `json:"wg_mtu" env:"TB_WG_MTU"`
+	Tunnel     string `json:"tunnel" env:"TB_TUNNEL_ADDR"`
+	PeerTunnel string `json:"peer_tunnel" env:"TB_PEER_TUNNEL_ADDR"`
 	PeerName   string `json:"peer_name"`
-	PeerHost   string `json:"peer_hostname" env:"BB_PEER_HOSTNAME"`
-	PeerPort   int    `json:"peer_port" env:"BB_PEER_WG_PORT"`
-	PeerKey    string `json:"peer_key" env:"BB_PEER_PUBLIC_KEY"`
-	PSK        string `json:"psk" env:"BB_PSK" geheim:"1"`
+	PeerHost   string `json:"peer_hostname" env:"TB_PEER_HOSTNAME"`
+	PeerPort   int    `json:"peer_port" env:"TB_PEER_WG_PORT"`
+	PeerKey    string `json:"peer_key" env:"TB_PEER_PUBLIC_KEY"`
+	PSK        string `json:"psk" env:"TB_PSK" geheim:"1"`
 
-	DynDNSURL     string `json:"dyndns_url" env:"BB_DYNDNS_URL" geheim:"1"`
-	IonosPrefix   string `json:"ionos_prefix" env:"BB_IONOS_PREFIX" geheim:"1"`
-	IonosSecret   string `json:"ionos_secret" env:"BB_IONOS_SECRET" geheim:"1"`
-	ACMEServer    string `json:"acme_server" env:"BB_ACME_SERVER"`
-	ACMEWarten    int    `json:"acme_warten" env:"BB_ACME_DNS_WARTEN"`
-	DNSAbstand    int    `json:"dns_abstand" env:"BB_DNS_ABSTAND"`
-	AlteAdresse   int    `json:"alte_adresse" env:"BB_ALTE_ADRESSE"`
-	GastToken     string `json:"gast_token" geheim:"1"`      // damit melden wir uns beim Bruder an
-	GastTokenHash string `json:"gast_token_hash" geheim:"1"` // damit prüfen wir den Bruder
+	DynDNSURL     string `json:"dyndns_url" env:"TB_DYNDNS_URL" geheim:"1"`
+	IonosPrefix   string `json:"ionos_prefix" env:"TB_IONOS_PREFIX" geheim:"1"`
+	IonosSecret   string `json:"ionos_secret" env:"TB_IONOS_SECRET" geheim:"1"`
+	ACMEServer    string `json:"acme_server" env:"TB_ACME_SERVER"`
+	ACMEWarten    int    `json:"acme_warten" env:"TB_ACME_DNS_WARTEN"`
+	DNSAbstand    int    `json:"dns_abstand" env:"TB_DNS_ABSTAND"`
+	AlteAdresse   int    `json:"alte_adresse" env:"TB_ALTE_ADRESSE"`
+	GastToken     string `json:"gast_token" geheim:"1"`      // damit melden wir uns beim Partner an
+	GastTokenHash string `json:"gast_token_hash" geheim:"1"` // damit prüfen wir den Partner
 
-	GastLimitGB     int    `json:"gast_limit_gb" env:"BB_GAST_LIMIT_GB"`
-	RueckfallTage   int    `json:"rueckfall_tage" env:"BB_RUECKFALL_TAGE"`
-	WartungStunde   int    `json:"wartung_stunde" env:"BB_WARTUNG_STUNDE"`
-	WartungTage     int    `json:"wartung_tage" env:"BB_WARTUNG_TAGE"`
-	Aufbewahrung    string `json:"aufbewahrung" env:"BB_AUFBEWAHRUNG"`
-	WarnStunden     int    `json:"warn_stunden" env:"BB_WARN_STUNDEN"`
+	GastLimitGB     int    `json:"gast_limit_gb" env:"TB_GAST_LIMIT_GB"`
+	RueckfallTage   int    `json:"rueckfall_tage" env:"TB_RUECKFALL_TAGE"`
+	WartungStunde   int    `json:"wartung_stunde" env:"TB_WARTUNG_STUNDE"`
+	WartungTage     int    `json:"wartung_tage" env:"TB_WARTUNG_TAGE"`
+	Aufbewahrung    string `json:"aufbewahrung" env:"TB_AUFBEWAHRUNG"`
+	WarnStunden     int    `json:"warn_stunden" env:"TB_WARN_STUNDEN"`
 	BandbreiteTag   int    `json:"bandbreite_tag"`   // KiB/s, 0 = unbegrenzt
 	BandbreiteNacht int    `json:"bandbreite_nacht"` // KiB/s, 0 = unbegrenzt
 	TagVon          int    `json:"tag_von"`
 	TagBis          int    `json:"tag_bis"`
 
-	SMTPServer      string `json:"smtp_server" env:"BB_SMTP_SERVER"`
-	SMTPNutzer      string `json:"smtp_nutzer" env:"BB_SMTP_NUTZER"`
-	SMTPPasswort    string `json:"smtp_passwort" env:"BB_SMTP_PASSWORT" geheim:"1"`
-	MailVon         string `json:"mail_von" env:"BB_MAIL_VON"`
-	MailAn          string `json:"mail_an" env:"BB_MAIL_AN"`
-	WebhookURL      string `json:"webhook_url" env:"BB_WEBHOOK_URL" geheim:"1"`
-	UpdateHinweis   bool   `json:"update_hinweis" env:"BB_UPDATE_HINWEIS"`
+	SMTPServer      string `json:"smtp_server" env:"TB_SMTP_SERVER"`
+	SMTPNutzer      string `json:"smtp_nutzer" env:"TB_SMTP_NUTZER"`
+	SMTPPasswort    string `json:"smtp_passwort" env:"TB_SMTP_PASSWORT" geheim:"1"`
+	MailVon         string `json:"mail_von" env:"TB_MAIL_VON"`
+	MailAn          string `json:"mail_an" env:"TB_MAIL_AN"`
+	WebhookURL      string `json:"webhook_url" env:"TB_WEBHOOK_URL" geheim:"1"`
+	UpdateHinweis   bool   `json:"update_hinweis" env:"TB_UPDATE_HINWEIS"`
 	AssistentFertig bool   `json:"assistent_fertig"`
 }
 
@@ -192,7 +192,7 @@ func (e Einstellungen) Pruefen() map[string]string {
 		}
 	}
 	if e.PeerHost != "" && e.PeerHost == e.Hostname {
-		f["peer_hostname"] = "Das ist dein eigener Name. Hier gehört der Name deines Bruders hin."
+		f["peer_hostname"] = "Das ist dein eigener Name. Hier gehört der Name deines Tandempartners hin."
 	}
 	if e.WGPort != 0 {
 		bereich("wg_port", e.WGPort, 1024, 65535)
@@ -282,9 +282,9 @@ var schnittstelleRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
 
 // LanIf liest den Namen der Schnittstelle zum Heimnetz.
 func LanIf() (string, error) {
-	s := os.Getenv("BB_LAN_IF")
+	s := os.Getenv("TB_LAN_IF")
 	if s != "" && !schnittstelleRE.MatchString(s) {
-		return "", errors.New("BB_LAN_IF: kein gültiger Schnittstellenname, z. B. eth0")
+		return "", errors.New("TB_LAN_IF: kein gültiger Schnittstellenname, z. B. eth0")
 	}
 	return s, nil
 }

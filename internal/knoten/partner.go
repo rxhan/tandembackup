@@ -12,8 +12,8 @@ import (
 	"net/netip"
 	"strings"
 
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/netzapi"
+	"tandembackup/internal/config"
+	"tandembackup/internal/netzapi"
 )
 
 // Brief ist der Inhalt von Einladung und Antwort. Beide enthalten Geheimnisse
@@ -32,7 +32,7 @@ type Brief struct {
 	MAC        []byte `json:"mac,omitempty"`
 }
 
-const briefKopf = "BRUDERBACKUP1."
+const briefKopf = "TANDEMBACKUP1."
 
 func (b Brief) text() string {
 	j, _ := json.Marshal(b)
@@ -51,7 +51,7 @@ func liesBrief(s, art string) (b Brief, err error) {
 	s = strings.Join(strings.Fields(s), "")
 	roh, ok := strings.CutPrefix(s, briefKopf)
 	if !ok {
-		return b, errors.New("Das ist keine Datei von BruderBackup. Bitte den vollständigen Inhalt einfügen.")
+		return b, errors.New("Das ist keine Datei von TandemBackup. Bitte den vollständigen Inhalt einfügen.")
 	}
 	j, err := base64.RawURLEncoding.DecodeString(roh)
 	if err != nil || json.Unmarshal(j, &b) != nil {
@@ -75,7 +75,7 @@ func (k *Knoten) bereitZumKoppeln(ctx context.Context) (config.Einstellungen, st
 	return e, n.PublicKey, err
 }
 
-// Einladen erzeugt die Einladung für den Bruder.
+// Einladen erzeugt die Einladung für den Partner.
 func (k *Knoten) Einladen(ctx context.Context) (string, error) {
 	e, pub, err := k.bereitZumKoppeln(ctx)
 	if err != nil {
@@ -127,7 +127,7 @@ func (k *Knoten) Annehmen(ctx context.Context, text string) (string, error) {
 		return "", errors.New("Die Datei enthält ungültige Angaben.")
 	}
 	if in.Schluessel == pub {
-		return "", errors.New("Das ist deine eigene Einladung. Sie gehört auf den Node deines Bruders.")
+		return "", errors.New("Das ist deine eigene Einladung. Sie gehört auf den Node deines Tandempartners.")
 	}
 	token := zufall()
 	b := Brief{Art: "antwort", Name: e.Name, Hostname: e.Hostname, Port: e.WGPort, Schluessel: pub, Tunnel: in.PeerTunnel, PeerTunnel: in.Tunnel, Token: token}

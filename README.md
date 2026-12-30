@@ -1,8 +1,8 @@
-# BruderBackup
+# TandemBackup
 
 *[English version](README.en.md)*
 
-Zwei Haushalte sichern ihre Geräte zu Hause und bewahren gegenseitig eine verschlüsselte Kopie auf. Brennt es bei einem, liegt beim anderen noch alles. Lesen kann der andere nichts davon.
+Zwei Haushalte sichern ihre Geräte zu Hause und bewahren gegenseitig eine verschlüsselte Kopie auf. Brennt es bei einem, liegt beim anderen noch alles. Lesen kann der andere nichts davon. Der jeweils andere Haushalt heißt hier Tandempartner, kurz Partner.
 
 > **Vorabversion.** Automatisch getestet mit zwei Nodes in Containern. Auf echtem Raspberry Pi, Windows, Proxmox VE und Android noch nicht erprobt, siehe [Manuelle Tests](docs/MANUELLE-TESTS.md). Bitte noch nicht als einzige Sicherung nutzen.
 
@@ -12,7 +12,7 @@ Zwei Haushalte sichern ihre Geräte zu Hause und bewahren gegenseitig eine versc
 ## So funktioniert es
 
 1. Jedes Gerät verschlüsselt selbst und sichert auf den eigenen Node, einen kleinen Rechner zu Hause.
-2. Der Node überträgt neue Daten durch einen WireGuard-Tunnel zum Node des Bruders.
+2. Der Node überträgt neue Daten durch einen WireGuard-Tunnel zum Node des Partners.
 3. Das Passwort gibt es nur auf den Geräten und auf dem ausgedruckten Notfallblatt. Kein Node kennt es.
 
 Gespeichert wird im Format von [restic](https://restic.net). Im Notfall genügen eine der beiden Platten, das Notfallblatt und das normale Programm `restic`. Diese Software ist dafür nicht nötig.
@@ -26,8 +26,8 @@ Gespeichert wird im Format von [restic](https://restic.net). Im Notfall genügen
 ## Schnellstart
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/bruderbackup-node.tar.gz | tar xz
-sudo bruderbackup/install.sh /mnt/backup
+curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/tandembackup-node.tar.gz | tar xz
+sudo tandembackup/install.sh /mnt/backup
 ```
 
 Das Skript prüft die Voraussetzungen, startet den Node und zeigt Adresse und Einmalcode an. Alles Weitere erklärt der Assistent im Browser. Ausführlich: [Handbuch](docs/HANDBUCH.md).

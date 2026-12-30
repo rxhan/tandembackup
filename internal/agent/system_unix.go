@@ -9,7 +9,7 @@ import (
 )
 
 // StandardOrdner ist der Ort für Zustand und Passwort.
-const StandardOrdner = "/var/lib/bruderbackup-agent"
+const StandardOrdner = "/var/lib/tandembackup-agent"
 
 var backupZusatz []string
 

@@ -1,7 +1,7 @@
 // Package protokoll ist die Sprache zwischen Agent und Node.
 package protokoll
 
-import "bruderbackup/internal/manifest"
+import "tandembackup/internal/manifest"
 
 // Aufträge, die ein Node erteilen darf. Mehr versteht der Agent nicht: keine
 // Befehle, keine Skripte, keine Pfade.
@@ -97,7 +97,7 @@ var klartext = map[string]string{
 	"gesperrt":          "Das Repository ist gesperrt, es läuft vermutlich noch eine andere Aufgabe.",
 	"kein_repo":         "Das Repository wurde nicht gefunden.",
 	"verbindung":        "Der Node war nicht erreichbar.",
-	"beschaedigt":       "Das Repository enthält Fehler. Bitte die Kopie beim Bruder nicht löschen und die Prüfung wiederholen.",
+	"beschaedigt":       "Das Repository enthält Fehler. Bitte die Kopie beim Partner nicht löschen und die Prüfung wiederholen.",
 	"auffaellige_zeit":  "Snapshots mit auffälligem Datum gefunden. Zur Sicherheit wurde nichts gelöscht. Möglicherweise ist ein Gerät kompromittiert oder seine Uhr geht falsch.",
 	"viele_loeschungen": "Es würden ungewöhnlich viele Snapshots gelöscht. Zur Sicherheit wurde nichts gelöscht.",
 	"snapshots_fehlen":  "Bekannte Snapshots fehlen auf dem Node. Zur Sicherheit wurde nichts gelöscht.",
@@ -105,7 +105,7 @@ var klartext = map[string]string{
 	"platte_voll":       "Der Backup-Datenträger am Node ist voll. Vorhandene Sicherungen bleiben erhalten.",
 	"beschaeftigt":      "Es lief gerade eine andere Aufgabe, der Versuch wird wiederholt.",
 	"abweichung":        "Wiederhergestellte Dateien weichen vom Original ab.",
-	"bruder_fehlt":      "Die Kopie beim Bruder war nicht erreichbar.",
+	"partner_fehlt":     "Die Kopie beim Partner war nicht erreichbar.",
 	"pfad_fehlt":        "Kein Pfad des Sicherungsplans ist vorhanden.",
 	"vm":                "Mindestens eine VM oder ein Container konnte nicht gesichert werden.",
 	"schattenkopie":     "Die Schattenkopie (VSS) konnte nicht erstellt werden.",

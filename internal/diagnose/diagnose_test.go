@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bruderbackup/internal/netzapi"
+	"tandembackup/internal/netzapi"
 )
 
 func TestTunnel(t *testing.T) {

@@ -1,4 +1,4 @@
 # Aus dem Quelltext bauen: docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 services:
-  netz: { image: "bruderbackup-netz:dev", build: { context: ., target: netz } }
-  node: { image: "bruderbackup-node:dev", build: { context: ., target: node } }
+  netz: { image: "tandembackup-netz:dev", build: { context: ., target: netz } }
+  node: { image: "tandembackup-node:dev", build: { context: ., target: node } }

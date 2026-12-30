@@ -21,7 +21,7 @@ type restServer struct {
 }
 
 func neuerServer(wurzel, name string, nurAnhaengen bool) *restServer {
-	ordner, err := os.MkdirTemp("", "bb-"+name+"-")
+	ordner, err := os.MkdirTemp("", "tb-"+name+"-")
 	if err != nil {
 		slog.Error("rest-server", "fehler", err)
 	}

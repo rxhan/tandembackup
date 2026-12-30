@@ -1,4 +1,4 @@
-# BruderBackup – Architektur (Phase 0)
+# TandemBackup – Architektur (Phase 0)
 
 Stand: 30.12.2026. Status: **freigegeben, einschließlich der fünf Änderungen aus Abschnitt 9.** Phase 1 ist umgesetzt.
 
@@ -54,15 +54,15 @@ flowchart LR
 
 ```
 <speicher>/
-  .bruderbackup-datentraeger   Kennung; fehlt sie, verweigert der Node jeden Schreibzugriff
+  .tandembackup-datentraeger   Kennung; fehlt sie, verweigert der Node jeden Schreibzugriff
   eigene/<repo-id>/            normales restic-Repository
-  gast/<repo-id>/              Kopie des Bruders, normales restic-Repository
+  gast/<repo-id>/              Kopie des Partners, normales restic-Repository
   rueckfall/<datum>/…          Hardlinks auf Repository-Dateien
 ```
 
 - Alles liegt auf **einem** Dateisystem und in **einem** Mount. Hardlinks über Mount-Grenzen schlagen fehl.
 - Nötig ist ein Dateisystem mit Hardlinks, z. B. ext4, XFS oder Btrfs. exFAT und FAT32 lehnt der Assistent ab.
-- Ein Hardlink ist keine zweite Kopie der Daten. Er schützt vor Löschung, nicht vor defekten Sektoren. Dagegen hilft nur die Kopie beim Bruder.
+- Ein Hardlink ist keine zweite Kopie der Daten. Er schützt vor Löschung, nicht vor defekten Sektoren. Dagegen hilft nur die Kopie beim Partner.
 
 ## 3. Weiterleitung ohne Schlüssel
 
@@ -106,12 +106,12 @@ Ausführen: `prototype/weiterleitung/alle.sh` (Dauer rund 16 s). Alle Punkte **[
 
 „Lesen“ heißt: verschlüsselte Dateien abrufen. Klartext sieht nur, wer das Repository-Passwort hat.
 
-| Wer | Eigenes Repo auf eigenem Node | Kopie beim Bruder | Rückfallstände | Klartext |
+| Wer | Eigenes Repo auf eigenem Node | Kopie beim Partner | Rückfallstände | Klartext |
 |---|---|---|---|---|
 | Gerät | lesen, anfügen | lesen, über den eigenen Node | – | ja: gemeinsames bzw. eigenes Repo |
 | Verwaltungsgerät | lesen, anfügen; löschen nur im Wartungsfenster | lesen; Löschliste signieren | – | ja |
 | Eigener Node (Dienst) | lesen, anfügen, reparieren; öffnet das Fenster | lesen, anfügen; signierte Löschliste einreichen | anlegen, nach Ablauf löschen | nein |
-| Node des Bruders | kein Zugriff | speichert sie; löscht nur nach gültiger Löschliste | eigene anlegen, nach Ablauf löschen | nein |
+| Node des Partners | kein Zugriff | speichert sie; löscht nur nach gültiger Löschliste | eigene anlegen, nach Ablauf löschen | nein |
 | Webnutzer (Admin) | Status, Geräte sperren | Status | Dauer einstellen | nein |
 | Dieb eines Datenträgers | verschlüsselte Dateien | verschlüsselte Dateien | verschlüsselte Dateien | nein |
 
@@ -124,21 +124,21 @@ Wer auf einem Node Root ist, kann dort alles löschen. Das verhindert keine Soft
 | Angriff | Schutz | Was bleibt |
 |---|---|---|
 | Datenträger oder Node gestohlen | Verschlüsselung durch restic auf dem Gerät, Passwort nie auf dem Node | Größen, Zeitpunkte und Anzahl der Dateien sichtbar. Geheimnisse des Nodes (WireGuard, Update-URL, TLS) müssen gewechselt werden |
-| Passwort erraten | Passwort wird erzeugt (mindestens 128 Bit), nicht frei gewählt | `keys/` liegt bei beiden Brüdern; ein schwaches Passwort wäre offline angreifbar |
+| Passwort erraten | Passwort wird erzeugt (mindestens 128 Bit), nicht frei gewählt | `keys/` liegt bei beiden Partnern; ein schwaches Passwort wäre offline angreifbar |
 | Node übernommen | Agent kennt nur feste Aufträge, neue Pfade nur am Gerät | Angreifer kann die lokale Kopie zerstören, Sicherungen verhindern und Status fälschen |
-| Übernommener Node will beim Bruder löschen | signierte Löschliste (5.2), Rückfallstand | keine Löschung ohne Verwaltungsgerät |
+| Übernommener Node will beim Partner löschen | signierte Löschliste (5.2), Rückfallstand | keine Löschung ohne Verwaltungsgerät |
 | Gerät übernommen | Append-only, eigene Zugangsdaten, sperrbar | liest alles im gemeinsamen Repository; Index-Vergiftung (5.3); kann das Kontingent füllen |
 | Verwaltungsgerät übernommen | Rückfallstände auf beiden Nodes, Abbruch bei auffällig vielen Löschungen | stärkste Rolle im System: nach Ablauf der 14 Tage sind gelöschte Stände weg |
 | Snapshots mit falschem Datum | nur `--keep-within`, Prüfung auf Auffälligkeiten (5.4) | siehe 5.4 |
 | Fremder aus dem Internet | nur ein UDP-Port, WireGuard mit PSK, Absenderprüfung | die Absenderprüfung ist eine Zusatzhürde und **kein** Ersatz für WireGuard: IPv6-Absender sind fälschbar, DNS ist manipulierbar |
-| Bruder ist neugierig | nur Gast-Repo und Status-API durch den Tunnel | Datenmenge und Zeitpunkte sind unvermeidbar sichtbar |
+| Partner ist neugierig | nur Gast-Repo und Status-API durch den Tunnel | Datenmenge und Zeitpunkte sind unvermeidbar sichtbar |
 | IONOS-API-Key gestohlen | bleibt nur auf dem eigenen Node, maskiert, nicht geloggt | vermutlich Zugriff auf alle Domains des Kontos (Abschnitt 6) |
 
-### 5.2 Löschliste beim Bruder
+### 5.2 Löschliste beim Partner
 
-Der Auftrag sieht vor, dass der **Node** beim Bruder Löschungen anfordert. Ein übernommener Node A könnte dann im Wartungsfenster die Kopie bei B leeren. Das widerspricht Abnahmekriterium 6.
+Der Auftrag sieht vor, dass der **Node** beim Partner Löschungen anfordert. Ein übernommener Node A könnte dann im Wartungsfenster die Kopie bei B leeren. Das widerspricht Abnahmekriterium 6.
 
-Vorschlag: Das Verwaltungsgerät signiert die Liste der zu löschenden Dateien (Ed25519). Der Node reicht sie nur weiter, B prüft die Signatur. Den öffentlichen Schlüssel bestätigen beide Brüder einmalig per Prüfcode am Telefon.
+Vorschlag: Das Verwaltungsgerät signiert die Liste der zu löschenden Dateien (Ed25519). Der Node reicht sie nur weiter, B prüft die Signatur. Den öffentlichen Schlüssel bestätigen beide Partner einmalig per Prüfcode am Telefon.
 
 ### 5.3 Index-Vergiftung im gemeinsamen Repository **[belegt]**
 
@@ -166,7 +166,7 @@ Zusätzlich bricht das Verwaltungsgerät vor `forget` ab, wenn Snapshots in der 
 
 ## 6. Netzwerk
 
-### Regeln (eigene Tabelle `inet bruderbackup`)
+### Regeln (eigene Tabelle `inet tandembackup`)
 
 - WireGuard-Port: nur Absender aus dem Set `gegenstelle`, sonst still verwerfen.
 - Web und Geräte-Upload: nur aus dem Heimnetz, nicht aus dem Tunnel. Das Set der Heimnetz-Präfixe folgt dem wechselnden IPv6-Präfix.
@@ -186,7 +186,7 @@ Ausführen: `test/integration/lauf.sh`. Zwei Standorte mit den echten Images, da
 | DNS-Ausfall, leere, mehrfache oder private Einträge | alte Adresse bleibt, Sperre bleibt |
 | Portscan von außen über alle TCP-Ports | keiner offen |
 | Portscan durch den Tunnel | nur die Status-API |
-| Bruder hebt seine eigene Beschränkung auf und zielt ins Heimnetz | verworfen |
+| Partner hebt seine eigene Beschränkung auf und zielt ins Heimnetz | verworfen |
 
 ### DNS und Zertifikate
 
@@ -241,7 +241,7 @@ Empfehlung: **Eigenentwicklung**, ohne Code aus Backrest.
 | Hat jeder Standort öffentliches IPv6 mit UDP-Freigabe? Ist es keiner, trägt das Konzept nicht | Test am echten Standort |
 | Router-Modelle, Node-Hardware mit RAM | Test am echten Standort |
 | Repository-Name (Lizenz: Apache-2.0, entschieden) | Veröffentlichung |
-| Datenträger, Dateisystem und Platz für den Bruder | Phase 2 |
+| Datenträger, Dateisystem und Platz für den Partner | Phase 2 |
 | Upload und Datenmenge (Erstbefüllung per USB oder Leitung) | Phase 2 |
 | Welches Gerät je Haushalt läuft oft genug als Verwaltungsgerät? | Phase 2 |
 | Proxmox-Versionen, Zahl der Windows-, Linux- und Android-Geräte | Phase 4 |

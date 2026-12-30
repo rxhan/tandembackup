@@ -17,14 +17,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/aufloesen"
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/dnsprov"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/netzapi"
-	"bruderbackup/internal/zertifikat"
+	"tandembackup/internal/adresse"
+	"tandembackup/internal/aufloesen"
+	"tandembackup/internal/config"
+	"tandembackup/internal/db"
+	"tandembackup/internal/dnsprov"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/netzapi"
+	"tandembackup/internal/zertifikat"
 )
 
 // Knoten hält den Zustand eines laufenden Nodes.
@@ -47,7 +47,7 @@ type Knoten struct {
 	peer   PeerStatus
 
 	anhaengen, schreiben *restServer
-	bruder               *http.Client
+	partner              *http.Client
 	weck                 chan struct{}
 	pruefJetzt           chan chan error
 	zaehler              Zaehler
@@ -71,7 +71,7 @@ type Fortschritt struct {
 	Restsek int64  `json:"rest_sekunden"`
 }
 
-// PeerStatus ist die Antwort der Status-API des Bruders.
+// PeerStatus ist die Antwort der Status-API des Partners.
 type PeerStatus struct {
 	API        int             `json:"api"`
 	Version    string          `json:"version"`
@@ -89,7 +89,7 @@ func Neu(ordner, speicher, version, lanIf string, webPort uint16) (*Knoten, erro
 	}
 	k := &Knoten{DB: d, L: lager.Lager{Wurzel: speicher}, Ordner: ordner, Version: version, LanIf: lanIf, WebPort: webPort,
 		DNS: aufloesen.Neu(), tore: map[string]*tor{}, weck: make(chan struct{}, 1), pruefJetzt: make(chan chan error), zertWeck: make(chan struct{}, 1),
-		bruder: &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 4, ResponseHeaderTimeout: 2 * time.Minute, IdleConnTimeout: 30 * time.Second}}}
+		partner: &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 4, ResponseHeaderTimeout: 2 * time.Minute, IdleConnTimeout: 30 * time.Second}}}
 	if err := k.laden(); err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func (k *Knoten) schleifeGegenstelle(ctx context.Context) {
 		var a netip.Addr
 		if err == nil {
 			if a, err = adresse.Gegenstelle(l); err != nil {
-				k.ereignis("warnung", "dns", "Der DNS-Eintrag des Bruders ist unbrauchbar: "+err.Error()+". Die bisherige Adresse gilt weiter.")
+				k.ereignis("warnung", "dns", "Der DNS-Eintrag des Partners ist unbrauchbar: "+err.Error()+". Die bisherige Adresse gilt weiter.")
 			}
 		}
 		if err == nil {
@@ -355,7 +355,7 @@ func (k *Knoten) schleifeNetz(ctx context.Context) {
 func (k *Knoten) fragePeer(ctx context.Context) (p PeerStatus, err error) {
 	ctx, ab := context.WithTimeout(ctx, 4*time.Second)
 	defer ab()
-	r, err := k.rufBruder(ctx, http.MethodGet, "/v1/status", nil, 0)
+	r, err := k.rufPartner(ctx, http.MethodGet, "/v1/status", nil, 0)
 	if err != nil {
 		return p, err
 	}
@@ -366,7 +366,7 @@ func (k *Knoten) fragePeer(ctx context.Context) (p PeerStatus, err error) {
 	return p, json.NewDecoder(r.Body).Decode(&p)
 }
 
-// Peer liefert den letzten Status des Bruders und dessen Alter.
+// Peer liefert den letzten Status des Partners und dessen Alter.
 func (k *Knoten) Peer() (PeerStatus, time.Time) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/db"
+	"tandembackup/internal/protokoll"
 )
 
 func jetztText() string { return strconv.FormatInt(time.Now().Unix(), 10) }
@@ -100,7 +100,7 @@ func (k *Knoten) warnen(ctx context.Context, jetzt, start time.Time) {
 	if e.Gekoppelt() && jetzt.Sub(start) > time.Hour {
 		_, zuletzt := k.Peer()
 		if zuletzt.IsZero() || jetzt.Sub(zuletzt) > time.Hour {
-			k.taeglich("peer", "Der Node des Bruders ist seit über einer Stunde nicht erreichbar.")
+			k.taeglich("peer", "Der Node des Partners ist seit über einer Stunde nicht erreichbar.")
 		}
 	}
 	grenze := jetzt.Unix() - int64(e.WarnStunden)*3600
@@ -118,21 +118,21 @@ func (k *Knoten) warnen(ctx context.Context, jetzt, start time.Time) {
 		_ = k.DB.QueryRow("SELECT erstellt FROM geraete WHERE id=?", g.ID).Scan(&erstellt)
 		if max(g.Gesichert, erstellt) < grenze {
 			k.taeglich("ausgeblieben_"+g.ID, "„"+g.Name+"“ hat seit "+dauer(jetzt.Unix()-max(g.Gesichert, erstellt))+" keine Sicherung geliefert.")
-		} else if e.Gekoppelt() && g.Gesichert > 0 && g.Gesichert < grenze+int64(e.WarnStunden)*1800 && g.BeimBruder < g.Gesichert && max(g.BeimBruder, erstellt) < grenze {
-			k.taeglich("bruder_"+g.ID, "Die letzte Sicherung von „"+g.Name+"“ ist noch nicht beim Bruder angekommen.")
+		} else if e.Gekoppelt() && g.Gesichert > 0 && g.Gesichert < grenze+int64(e.WarnStunden)*1800 && g.BeimPartner < g.Gesichert && max(g.BeimPartner, erstellt) < grenze {
+			k.taeglich("partner_"+g.ID, "Die letzte Sicherung von „"+g.Name+"“ ist noch nicht beim Partner angekommen.")
 		}
 	}
 	if limit := int64(e.GastLimitGB) * 1e9; limit > 0 {
 		if b := k.gastBelegt(ctx); b > limit*9/10 {
-			k.taeglich("gastlimit", fmt.Sprintf("Der Bruder hat %d %% seines Platzes auf diesem Node belegt.", b*100/limit))
+			k.taeglich("gastlimit", fmt.Sprintf("Der Partner hat %d %% seines Platzes auf diesem Node belegt.", b*100/limit))
 		}
 	}
 	if p, _ := k.Peer(); p.Limit > 0 && p.Belegt > p.Limit*9/10 {
-		k.taeglich("peerlimit", fmt.Sprintf("Dein Platz beim Bruder ist zu %d %% belegt.", p.Belegt*100/p.Limit))
+		k.taeglich("peerlimit", fmt.Sprintf("Dein Platz beim Partner ist zu %d %% belegt.", p.Belegt*100/p.Limit))
 	}
 	for _, r := range func() []db.Repo { l, _ := k.DB.Repos(ctx, db.Eigene); return l }() {
 		if ok := k.zahlWert("ok_testrestore_" + r.ID); ok > 0 && ok < jetzt.Unix()-45*tag {
-			k.taeglich("testrestore_"+r.ID, "Seit über 45 Tagen gab es keine erfolgreiche Test-Wiederherstellung aus der Kopie beim Bruder.")
+			k.taeglich("testrestore_"+r.ID, "Seit über 45 Tagen gab es keine erfolgreiche Test-Wiederherstellung aus der Kopie beim Partner.")
 		}
 	}
 }
@@ -162,7 +162,7 @@ func (k *Knoten) benachrichtigen(stufe, text string) {
 func (k *Knoten) benachrichtigung(stufe, text string) error {
 	e := k.E()
 	var alle error
-	titel := "BruderBackup " + e.Name + ": " + map[string]string{"warnung": "Warnung", "fehler": "Fehler", "info": "Hinweis"}[stufe]
+	titel := "TandemBackup " + e.Name + ": " + map[string]string{"warnung": "Warnung", "fehler": "Fehler", "info": "Hinweis"}[stufe]
 	if e.WebhookURL != "" {
 		ctx, ab := context.WithTimeout(context.Background(), 20*time.Second)
 		defer ab()

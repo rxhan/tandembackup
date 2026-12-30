@@ -20,7 +20,7 @@ for (const m of text.matchAll(aufruf)) {
   let n = 0, s = "";
   for (const x of m[2].matchAll(new RegExp(`(${lit})|([\\w.]+(?:\\((?:[^()]|\\([^()]*\\))*\\))?(?:\\[[^\\]]*\\])?)`, "g"))) s += x[1] ? lies(x[1].slice(1, -1)) : "\u0000";
   s = s.replace(/%%/g, "\u0001").replace(/%(?:\.\d)?[dsqvwf]|\u0000/g, () => `{${n++}}`).replace(/\u0001/g, "%").trim();
-  if (/[A-ZÄÖÜ„{]/.test(s[0] ?? "") && /[a-zäöü]{3,}.* /.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|HTTP|BRUDER|Basic)/.test(s)) gefunden.add(s);
+  if (/[A-ZÄÖÜ„{]/.test(s[0] ?? "") && /[a-zäöü]{3,}.* /.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|HTTP|PARTNER|Basic)/.test(s)) gefunden.add(s);
 }
 const fehlt = [...gefunden].filter((k) => !(k in en));
 if (process.argv.includes("--liste")) console.log(JSON.stringify(fehlt, null, 0).replaceAll('","', '",\n"'));

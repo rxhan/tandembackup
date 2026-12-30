@@ -24,13 +24,13 @@ import (
 	"github.com/boombuler/barcode"
 	"github.com/boombuler/barcode/qr"
 
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/protokoll"
 )
 
 // UIAdresse ist die lokale Oberfläche, erreichbar nur auf dem Gerät selbst.
 const UIAdresse = "127.0.0.1:8484"
 
-const keks = "bb_agent"
+const keks = "tb_agent"
 
 var snapRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
@@ -183,17 +183,17 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
-			token := r.Header.Get("X-BB-Token")
+			token := r.Header.Get("X-TB-Token")
 			if r.Method == http.MethodGet && token == "" { // Links wie das Notfallblatt
 				if c, err := r.Cookie(keks); err == nil {
 					token = c.Value
 				}
 			}
 			if subtle.ConstantTimeCompare([]byte(token), []byte(a.lies().UIToken)) != 1 {
-				http.Error(w, "Bitte die Oberfläche über „bruderbackup-agent oeffnen“ oder das Startmenü öffnen", http.StatusUnauthorized)
+				http.Error(w, "Bitte die Oberfläche über „tandembackup-agent oeffnen“ oder das Startmenü öffnen", http.StatusUnauthorized)
 				return
 			}
-			if r.Header.Get("X-BB-Token") != "" {
+			if r.Header.Get("X-TB-Token") != "" {
 				http.SetCookie(w, &http.Cookie{Name: keks, Value: token, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) //nolint:gosec // localhost ohne TLS
 			}
 		}
@@ -217,8 +217,8 @@ func liesQuelle(r *http.Request) (quelle, error) {
 	switch q := quelle(r.URL.Query().Get("quelle")); q {
 	case "", eigener:
 		return eigener, nil
-	case bruder:
-		return bruder, nil
+	case partner:
+		return partner, nil
 	}
 	return "", errors.New("unbekannte Quelle")
 }
@@ -267,7 +267,7 @@ type Wiederherstellung struct {
 }
 
 func (w Wiederherstellung) pruefen() error {
-	if !snapRE.MatchString(w.Snapshot) || w.Quelle != eigener && w.Quelle != bruder {
+	if !snapRE.MatchString(w.Snapshot) || w.Quelle != eigener && w.Quelle != partner {
 		return errors.New("Bitte einen Snapshot wählen")
 	}
 	if !filepath.IsAbs(w.Ziel) {
@@ -345,14 +345,14 @@ var blatt = template.Must(template.New("").Parse(`<!doctype html><html lang="de"
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}
 code,.p{font-family:ui-monospace,monospace}.p{overflow:hidden;font-size:1.35rem;border:2px solid #111;padding:.8rem;margin:.5rem 0;word-break:break-all}
 pre{background:#f3f3f3;padding:.7rem;white-space:pre-wrap;word-break:break-all}td{padding:.15rem 1rem .15rem 0;vertical-align:top}.w{border:2px solid #b00;padding:.7rem}img{float:right;width:9rem;margin-left:1rem}h2{clear:both}@media print{body{margin:0}}</style>
-<h1>Notfallblatt BruderBackup</h1>
-<p class="w"><strong>Ohne dieses Passwort sind die Daten endgültig verloren.</strong> Niemand kann es zurücksetzen. Drucke dieses Blatt zweimal aus und bewahre es getrennt von den Geräten auf, zum Beispiel im Bankschließfach und bei einer Vertrauensperson. Gib es nicht deinem Bruder, wenn er deine Daten nicht lesen soll.</p>
+<h1>Notfallblatt TandemBackup</h1>
+<p class="w"><strong>Ohne dieses Passwort sind die Daten endgültig verloren.</strong> Niemand kann es zurücksetzen. Drucke dieses Blatt zweimal aus und bewahre es getrennt von den Geräten auf, zum Beispiel im Bankschließfach und bei einer Vertrauensperson. Gib es nicht deinem Tandempartner, wenn er deine Daten nicht lesen soll.</p>
 <h2>Repository-Passwort</h2><img src="{{.QR}}" alt="QR-Code des Passworts"><div class="p">{{.Passwort}}</div><p>Die Bindestriche gehören zum Passwort.</p>
 <table><tr><td>Repository</td><td><code>{{.Repo}}</code></td></tr><tr><td>Eigener Node</td><td><code>{{.Host}}</code></td></tr><tr><td>Erstellt</td><td>{{.Datum}} auf {{.Name}}</td></tr></table>
 <h2>Wiederherstellen ohne diese Software</h2>
 <ol><li>Das Programm <code>restic</code> von restic.net auf einem beliebigen Computer installieren.</li>
 <li>Den Datenträger eines der beiden Nodes anschließen. Unter Windows hilft WSL, da der Datenträger mit einem Linux-Dateisystem formatiert ist.</li>
-<li>Der Ordner ist auf dem eigenen Datenträger <code>eigene/{{.Repo}}</code>, auf dem Datenträger des Bruders <code>gast/{{.Repo}}</code>.</li>
+<li>Der Ordner ist auf dem eigenen Datenträger <code>eigene/{{.Repo}}</code>, auf dem Datenträger des Partners <code>gast/{{.Repo}}</code>.</li>
 <li>Diese Befehle ausführen und das Passwort eingeben:
 <pre>restic -r /mnt/platte/gast/{{.Repo}} --no-lock snapshots
 restic -r /mnt/platte/gast/{{.Repo}} --no-lock restore latest --target /tmp/wiederhergestellt</pre></li>

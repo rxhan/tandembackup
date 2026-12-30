@@ -1,1 +1,1 @@
-{"name":"bruderbackup-browsertest","private":true,"type":"module","dependencies":{"playwright-core":"1.66.1"}}
+{"name":"tandembackup-browsertest","private":true,"type":"module","dependencies":{"playwright-core":"1.66.1"}}

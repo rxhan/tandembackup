@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/config"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/protokoll"
 )
 
 const codeGueltig = 15 * time.Minute

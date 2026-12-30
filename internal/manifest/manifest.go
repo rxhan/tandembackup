@@ -13,7 +13,7 @@ import (
 
 var dateiRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// Liste nennt die Dateien, die beim Bruder gelöscht werden dürfen.
+// Liste nennt die Dateien, die beim Partner gelöscht werden dürfen.
 type Liste struct {
 	Repo    string              `json:"repo"`
 	Nr      int64               `json:"nr"` // Unix-Zeit in ms, muss steigen
@@ -26,7 +26,7 @@ type Signiert struct {
 	Signatur []byte `json:"signatur"`
 }
 
-const kontext = "bruderbackup-loeschliste-v1\n"
+const kontext = "tandembackup-loeschliste-v1\n"
 
 // Signieren erzeugt die signierte Liste.
 func Signieren(l Liste, k ed25519.PrivateKey) (Signiert, error) {

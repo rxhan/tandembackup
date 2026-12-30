@@ -1,8 +1,8 @@
-# BruderBackup
+# TandemBackup
 
 *[Deutsche Version](README.md)*
 
-Two households back up their devices at home and keep an encrypted copy for each other. If one home burns down, the other still has everything, without being able to read any of it. ("Bruder" is German for brother.)
+Two households back up their devices at home and keep an encrypted copy for each other. If one home burns down, the other still has everything, without being able to read any of it. The two households are called backup partners here.
 
 > **Pre-release.** Tested automatically with two nodes in containers. Not yet tried on a real Raspberry Pi, Windows, Proxmox VE or Android device, see [manual tests](docs/MANUELLE-TESTS.md) (German). Please do not rely on it as your only backup yet.
 
@@ -12,7 +12,7 @@ Two households back up their devices at home and keep an encrypted copy for each
 ## How it works
 
 1. Every device encrypts its own data and backs up to its own node, a small computer at home.
-2. The node transfers new data to the brother's node through a WireGuard tunnel.
+2. The node transfers new data to the partner's node through a WireGuard tunnel.
 3. The password exists only on the devices and on the printed emergency sheet. No node knows it.
 
 Data is stored in the format of [restic](https://restic.net). In an emergency, one of the two disks, the emergency sheet and the ordinary `restic` program are enough. This software is not needed for that.
@@ -26,8 +26,8 @@ Data is stored in the format of [restic](https://restic.net). In an emergency, o
 ## Quick start
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/bruderbackup-node.tar.gz | tar xz
-sudo bruderbackup/install.sh /mnt/backup
+curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/tandembackup-node.tar.gz | tar xz
+sudo tandembackup/install.sh /mnt/backup
 ```
 
 The script checks the requirements, starts the node and shows its address and a one-time code. The setup assistant in the browser explains the rest. The detailed [manual](docs/HANDBUCH.md) is in German only for now.

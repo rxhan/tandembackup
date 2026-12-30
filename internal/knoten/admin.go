@@ -23,12 +23,12 @@ import (
 	"github.com/boombuler/barcode"
 	"github.com/boombuler/barcode/qr"
 
-	"bruderbackup/internal/adresse"
-	"bruderbackup/internal/config"
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
-	"bruderbackup/internal/manifest"
-	"bruderbackup/internal/protokoll"
+	"tandembackup/internal/adresse"
+	"tandembackup/internal/config"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
+	"tandembackup/internal/manifest"
+	"tandembackup/internal/protokoll"
 )
 
 // AdminAPI ist die Schnittstelle der Weboberfläche. Ohne Anmeldung erreichbar
@@ -156,11 +156,11 @@ func (k *Knoten) AdminAPI() http.Handler {
 		err := json.NewDecoder(r.Body).Decode(&in)
 		return in.Text, err
 	}
-	auf("POST /api/bruder/einladung", func(r *http.Request) (any, error) {
+	auf("POST /api/partner/einladung", func(r *http.Request) (any, error) {
 		t, err := k.Einladen(r.Context())
 		return map[string]string{"text": t}, err
 	})
-	auf("POST /api/bruder/annehmen", func(r *http.Request) (any, error) {
+	auf("POST /api/partner/annehmen", func(r *http.Request) (any, error) {
 		t, err := text(r)
 		if err != nil {
 			return nil, err
@@ -168,17 +168,17 @@ func (k *Knoten) AdminAPI() http.Handler {
 		a, err := k.Annehmen(r.Context(), t)
 		return map[string]string{"text": a}, err
 	})
-	auf("POST /api/bruder/abschliessen", func(r *http.Request) (any, error) {
+	auf("POST /api/partner/abschliessen", func(r *http.Request) (any, error) {
 		t, err := text(r)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]bool{"ok": true}, k.Abschliessen(r.Context(), t)
 	})
-	auf("POST /api/bruder/code", func(r *http.Request) (any, error) {
+	auf("POST /api/partner/code", func(r *http.Request) (any, error) {
 		return map[string]bool{"ok": true}, k.DB.SetzeWert("kopplung_ok", k.DB.Wert("kopplung_code"))
 	})
-	auf("POST /api/bruder/schluessel/{repo}", func(r *http.Request) (any, error) {
+	auf("POST /api/partner/schluessel/{repo}", func(r *http.Request) (any, error) {
 		t, err := text(r) // der angezeigte Code, damit nie ein inzwischen getauschter Schlüssel bestätigt wird
 		if err != nil {
 			return nil, err
@@ -355,7 +355,7 @@ func (k *Knoten) Uebersicht(ctx context.Context) (any, error) {
 		"zeit": time.Now().Unix(), "version": k.Version, "neue_version": k.neueVersion(ctx), "name": e.Name, "hostname": e.Hostname, "web_port": k.WebPort,
 		"assistent_fertig": e.AssistentFertig, "gekoppelt": e.Gekoppelt(), "warn_stunden": e.WarnStunden,
 		"geraete": g, "repos": rs, "weiterleitung": lauf, "speicher": platz, "letzte_pruefung": k.zahlWert("letzte_pruefung"),
-		"bruder": map[string]any{"name": e.PeerName, "hostname": e.PeerHost, "zuletzt": peerSeit, "version": peer.Version, "limit": peer.Limit, "belegt": peer.Belegt,
+		"partner": map[string]any{"name": e.PeerName, "hostname": e.PeerHost, "zuletzt": peerSeit, "version": peer.Version, "limit": peer.Limit, "belegt": peer.Belegt,
 			"repos": gs, "code": k.DB.Wert("kopplung_code"), "code_ok": k.DB.Wert("kopplung_ok") != "" && k.DB.Wert("kopplung_ok") == k.DB.Wert("kopplung_code"),
 			"gast_limit": int64(e.GastLimitGB) * 1e9, "gast_belegt": k.gastBelegt(ctx)},
 		"tunnel": map[string]any{"handshake": max(0, n.Handshake.Unix()), "adresse": n.Gegenstelle, "eigene_adresse": eigeneAdr, "latenz_ms": k.latenz(ctx),
@@ -374,7 +374,7 @@ func (k *Knoten) latenz(ctx context.Context) int64 {
 	ctx, ab := context.WithTimeout(ctx, time.Second)
 	defer ab()
 	t := time.Now()
-	r, err := k.rufBruder(ctx, http.MethodGet, "/v1/status", nil, 0)
+	r, err := k.rufPartner(ctx, http.MethodGet, "/v1/status", nil, 0)
 	if err != nil {
 		return -1
 	}
@@ -405,7 +405,7 @@ func (k *Knoten) ampel(e config.Einstellungen, g []db.Geraet, repos []db.Repo, s
 		case x.Gesichert < grenze:
 			alt = append(alt, "„"+x.Name+"“")
 		}
-		aeltesteKopie = min(aeltesteKopie, x.BeimBruder)
+		aeltesteKopie = min(aeltesteKopie, x.BeimPartner)
 	}
 	switch {
 	case aktiv == 0:
@@ -415,11 +415,11 @@ func (k *Knoten) ampel(e config.Einstellungen, g []db.Geraet, repos []db.Repo, s
 	case len(neu) > 0:
 		return "gelb", "Noch nie gesichert: " + strings.Join(neu, ", ") + "."
 	case !e.Gekoppelt():
-		return "gelb", "Alles im eigenen Haus gesichert. Eine Kopie beim Bruder fehlt noch."
+		return "gelb", "Alles im eigenen Haus gesichert. Eine Kopie beim Partner fehlt noch."
 	case aeltesteKopie == 0:
-		return "gelb", "Im eigenen Haus gesichert. Die erste Kopie zum Bruder ist noch unterwegs."
+		return "gelb", "Im eigenen Haus gesichert. Die erste Kopie zum Partner ist noch unterwegs."
 	case aeltesteKopie < grenze:
-		return "rot", "Die Kopie beim Bruder ist veraltet: " + vor(jetzt.Unix()-aeltesteKopie) + "."
+		return "rot", "Die Kopie beim Partner ist veraltet: " + vor(jetzt.Unix()-aeltesteKopie) + "."
 	}
 	for _, r := range repos {
 		verw := slices.ContainsFunc(g, func(x db.Geraet) bool { return x.Repo == r.ID && x.Verwaltung && !x.Gesperrt })
@@ -427,7 +427,7 @@ func (k *Knoten) ampel(e config.Einstellungen, g []db.Geraet, repos []db.Repo, s
 			return "gelb", "Alles gesichert, aber kein Verwaltungsgerät bestimmt. Alte Sicherungen werden nicht aufgeräumt und nicht geprüft."
 		}
 	}
-	return "gruen", "Alles gesichert. Letzte Kopie beim Bruder: " + vor(jetzt.Unix()-aeltesteKopie) + "."
+	return "gruen", "Alles gesichert. Letzte Kopie beim Partner: " + vor(jetzt.Unix()-aeltesteKopie) + "."
 }
 
 func vor(s int64) string {
@@ -504,7 +504,7 @@ func (k *Knoten) verlaufCSV(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="bruderbackup.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="tandembackup.csv"`)
 	c := csv.NewWriter(w)
 	_ = c.Write([]string{"zeit", "reihe", "wert"})
 	for n, l := range reihen {
@@ -534,7 +534,7 @@ func (k *Knoten) konfigExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="bruderbackup-konfiguration.age"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="tandembackup-konfiguration.age"`)
 	_, _ = w.Write(b.Bytes())
 }
 
@@ -591,7 +591,7 @@ func (k *Knoten) Web(oberflaeche http.Handler) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	m.HandleFunc("/r/{repo}/{rest...}", k.geraeteRepo)
-	m.HandleFunc("/b/{repo}/{rest...}", k.bruderRepo)
+	m.HandleFunc("/b/{repo}/{rest...}", k.partnerRepo)
 	m.HandleFunc("POST /agent/koppeln", k.koppeln)
 	m.HandleFunc("POST /agent/melden", k.melden)
 	m.HandleFunc("POST /agent/bericht", k.bericht)

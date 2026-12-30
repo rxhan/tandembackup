@@ -1,4 +1,4 @@
-module bruderbackup
+module tandembackup
 
 go 1.26.0
 

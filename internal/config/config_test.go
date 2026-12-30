@@ -71,12 +71,12 @@ func TestMaskeUndUmgebung(t *testing.T) {
 	if m.PSK != schluessel || m.Name != "neu" {
 		t.Fatal(m)
 	}
-	t.Setenv("BB_WG_PORT", "50001")
+	t.Setenv("TB_WG_PORT", "50001")
 	fest, err := e.AusUmgebung()
 	if err != nil || e.WGPort != 50001 || len(fest) != 1 || fest[0] != "wg_port" {
 		t.Fatal(fest, err)
 	}
-	t.Setenv("BB_WG_PORT", "x")
+	t.Setenv("TB_WG_PORT", "x")
 	if _, err := e.AusUmgebung(); err == nil {
 		t.Fatal("ungültige Zahl")
 	}

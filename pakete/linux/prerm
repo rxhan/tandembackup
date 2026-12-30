@@ -1,5 +1,5 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-	systemctl disable --now bruderbackup-agent.service
+	systemctl disable --now tandembackup-agent.service
 fi

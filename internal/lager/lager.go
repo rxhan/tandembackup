@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const kennung = ".bruderbackup-datentraeger"
+const kennung = ".tandembackup-datentraeger"
 
 // Typen in Schreibreihenfolge von restic.
 var Typen = []string{"keys", "data", "index", "snapshots"}
@@ -68,7 +68,7 @@ func (l Lager) Untersuchen() Info {
 	i := Info{Eingerichtet: l.Bereit() == nil}
 	var s unix.Statfs_t
 	if err := unix.Statfs(l.Wurzel, &s); err != nil {
-		i.Problem = "Der Ordner ist nicht erreichbar. Bitte BB_SPEICHER in der Datei .env prüfen."
+		i.Problem = "Der Ordner ist nicht erreichbar. Bitte TB_SPEICHER in der Datei .env prüfen."
 		return i
 	}
 	i.Gesamt, i.Frei = s.Blocks*uint64(s.Bsize), s.Bavail*uint64(s.Bsize) //nolint:gosec // positiv
@@ -79,7 +79,7 @@ func (l Lager) Untersuchen() Info {
 		// /etc/hosts bindet Docker vom Systemdatenträger ein.
 		i.System = unix.Stat("/etc/hosts", &b) == nil && a.Dev == b.Dev
 	}
-	probe := filepath.Join(l.Wurzel, ".bb-probe")
+	probe := filepath.Join(l.Wurzel, ".tb-probe")
 	defer os.Remove(probe)
 	defer os.Remove(probe + "2")
 	if err := os.WriteFile(probe, []byte("x"), 0o600); err != nil {
@@ -100,12 +100,12 @@ func (l Lager) Einrichten() error {
 			return err
 		}
 	}
-	return Schreibe(filepath.Join(l.Wurzel, kennung), []byte("Dieser Datenträger gehört zu BruderBackup. Datei nicht löschen.\n"))
+	return Schreibe(filepath.Join(l.Wurzel, kennung), []byte("Dieser Datenträger gehört zu TandemBackup. Datei nicht löschen.\n"))
 }
 
 // Schreibe ersetzt eine Datei sicher gegen Stromausfall.
 func Schreibe(ziel string, inhalt []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(ziel), ".bb-neu-*")
+	f, err := os.CreateTemp(filepath.Dir(ziel), ".tb-neu-*")
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func Ersetzen(pfad string, r io.Reader) error {
 	if err := os.MkdirAll(filepath.Dir(pfad), 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(pfad), ".bb-neu-*")
+	f, err := os.CreateTemp(filepath.Dir(pfad), ".tb-neu-*")
 	if err != nil {
 		return err
 	}

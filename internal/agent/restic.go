@@ -25,7 +25,7 @@ type quelle string
 
 const (
 	eigener quelle = "r" // eigener Node
-	bruder  quelle = "b" // Kopie beim Bruder, über den eigenen Node, nur lesend
+	partner quelle = "b" // Kopie beim Partner, über den eigenen Node, nur lesend
 )
 
 func findeRestic() string {
@@ -34,7 +34,7 @@ func findeRestic() string {
 		name = "restic.exe"
 	}
 	if p, err := os.Executable(); err == nil {
-		for _, o := range []string{"/usr/lib/bruderbackup-agent", filepath.Dir(p)} {
+		for _, o := range []string{"/usr/lib/tandembackup-agent", filepath.Dir(p)} {
 			if _, err := os.Stat(filepath.Join(o, name)); err == nil {
 				return filepath.Join(o, name)
 			}
@@ -64,7 +64,7 @@ func (a *Agent) proxyStarten(ctx context.Context) error {
 			f := a.fenster
 			a.mu.Unlock()
 			if f != "" && strings.HasPrefix(r.Out.URL.Path, "/r/") {
-				r.Out.Header.Set("X-BB-Fenster", f)
+				r.Out.Header.Set("X-TB-Fenster", f)
 			}
 		}}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

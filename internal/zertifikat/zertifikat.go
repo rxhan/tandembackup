@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"bruderbackup/internal/dnsprov"
+	"tandembackup/internal/dnsprov"
 )
 
 // Verwalter hält das aktuelle Zertifikat für den Webserver bereit.
@@ -117,7 +117,7 @@ func (v *Verwalter) Liefern(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if err != nil {
 			return nil, err
 		}
-		t := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "BruderBackup vorläufig"},
+		t := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "TandemBackup vorläufig"},
 			DNSNames: []string{"*." + v.Domain, "localhost"}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().AddDate(1, 0, 0)}
 		der, err := x509.CreateCertificate(rand.Reader, t, t, &k.PublicKey, k)
 		if err != nil {

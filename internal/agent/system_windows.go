@@ -11,7 +11,7 @@ import (
 )
 
 // StandardOrdner ist der Ort für Zustand und Passwort.
-var StandardOrdner = filepath.Join(os.Getenv("ProgramData"), "BruderBackup")
+var StandardOrdner = filepath.Join(os.Getenv("ProgramData"), "TandemBackup")
 
 // Schattenkopien (VSS) sichern auch geöffnete Dateien.
 var backupZusatz = []string{"--use-fs-snapshot"}

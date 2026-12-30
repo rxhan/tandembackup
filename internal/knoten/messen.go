@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"bruderbackup/internal/db"
-	"bruderbackup/internal/lager"
+	"tandembackup/internal/db"
+	"tandembackup/internal/lager"
 )
 
 const (
