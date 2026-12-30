@@ -36,7 +36,7 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 
 Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten.
 
-- **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt.
+- **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt. Das Symbol im Infobereich zeigt ohne diese Rechte, ob alles läuft: grün gut, orange Hinweis, rot Problem. Über das Symbol startest du auch eine Sicherung.
 - **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./tandembackup-agent_*.deb`, danach `sudo tandembackup-agent einrichten`. Der Befehl fragt alles Nötige ab. Auch danach läuft alles über die Kommandozeile, siehe unten.
 - **Proxmox VE:** wie Debian, auf dem Host. `einrichten` bietet einen Plan für alle VMs an, einzelne wählt `plan-vm`. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
 - **Android:** siehe unten.
@@ -74,7 +74,7 @@ Ohne Root enthalten sind Fotos, Videos, Downloads und andere freie Ordner. Nicht
 
 ## 3. Wiederherstellen
 
-**Einzelne Dateien unter Windows:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Partner“ wählen.
+**Einzelne Dateien unter Windows:** TandemBackup öffnen > „Wiederherstellen“ > „Stände laden“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, vorher „Kopie beim Partner“ wählen.
 
 **Einzelne Dateien unter Linux:** Ist der eigene Node beschädigt, bei jedem Befehl `--partner` ergänzen.
 

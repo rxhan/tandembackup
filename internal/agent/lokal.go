@@ -3,19 +3,18 @@ package agent
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"image/png"
+	"net"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	texttemplate "text/template"
@@ -27,18 +26,66 @@ import (
 	"tandembackup/internal/protokoll"
 )
 
-// UIAdresse ist unter Windows die lokale Oberfläche, nur auf dem Gerät selbst
-// erreichbar. Sonst ist sie nur der Name in Anfragen über den Socket.
-const UIAdresse = "127.0.0.1:8484"
-
-const keks = "tb_agent"
-
 var snapRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
-// Lokal ist die Schnittstelle des Agents. Unter Linux öffnet nur root ihren
-// Socket. Unter Windows gehört die Oberfläche dazu: Andere Benutzer des Geräts kommen ohne
-// Schlüssel nicht hinein, fremde Webseiten wegen Host- und Kopfprüfung nicht.
-func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
+// Offen nennt die Aufrufe, die unter Windows jeder angemeldete Benutzer darf.
+// Sie verraten weder Passwort noch Pfade.
+func Offen(methode, pfad string) bool {
+	return methode == http.MethodGet && pfad == "/api/status" || methode == http.MethodPost && pfad == "/api/jetzt/sicherung"
+}
+
+// NurOffen lässt nur diese Aufrufe durch.
+func (a *Agent) nurOffen(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !Offen(r.Method, r.URL.Path) {
+			http.Error(w, "Bitte mit Administratorrechten ausführen", http.StatusForbidden)
+			return
+		}
+		a.mu.Lock()
+		aktiv := a.laeuft.Aktiv
+		a.mu.Unlock()
+		if r.Method == http.MethodPost && aktiv { // sonst ließen sich beliebig viele Läufe anstellen
+			http.Error(w, "Es läuft gerade schon eine Aufgabe", http.StatusConflict)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// Kurzstatus ist die Anzeige im Infobereich von Windows.
+type Kurzstatus struct {
+	Version      string  `json:"version"`
+	Eingerichtet bool    `json:"eingerichtet"`
+	NodeDa       bool    `json:"node_da"`
+	Plan         bool    `json:"plan"`
+	Aktiv        bool    `json:"aktiv"`
+	Anteil       float64 `json:"anteil"`
+	Letzte       int64   `json:"letzte"` // älteste letzte Sicherung aller Pläne
+	Fehler       bool    `json:"fehler"` // letzter Versuch eines Plans gescheitert
+}
+
+func (a *Agent) kurzstatus() Kurzstatus {
+	z := a.lies()
+	a.mu.Lock()
+	k := Kurzstatus{Version: a.Version, Eingerichtet: z.Zugang.ID != "" && z.RepoBereit && z.Bestaetigt, NodeDa: a.nodeFehler == "", Aktiv: a.laeuft.Aktiv, Anteil: a.laeuft.Anteil}
+	a.mu.Unlock()
+	for _, p := range z.Plaene {
+		if !p.Aktiv {
+			continue
+		}
+		l := z.Letzte[p.Name]
+		if !k.Plan || l < k.Letzte {
+			k.Letzte = l
+		}
+		k.Plan = true
+		k.Fehler = k.Fehler || !k.Aktiv && z.Versuch[p.Name] > l
+	}
+	return k
+}
+
+// Lokal ist die Schnittstelle des Agents für Kommandozeile und Windows-Programm.
+// Wer sie erreicht, regelt das Betriebssystem, siehe horchen.
+func (a *Agent) Lokal() http.Handler {
 	m := http.NewServeMux()
 	auf := func(muster string, f func(r *http.Request) (any, error)) {
 		m.HandleFunc(muster, func(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +105,7 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		}
 		return nil
 	}
+	auf("GET /api/status", func(*http.Request) (any, error) { return a.kurzstatus(), nil })
 	auf("GET /api/zustand", func(*http.Request) (any, error) { return a.sicht(), nil })
 	auf("POST /api/koppeln", func(r *http.Request) (any, error) {
 		var in struct{ Host, IP, Code, Name string }
@@ -138,7 +186,6 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		go func() { _ = a.Wiederherstellen(ctx, in) }() // Fehler stehen im Protokoll
 		return ok, nil
 	})
-	auf("GET /api/ordner", ordner)
 	auf("GET /api/pve", func(r *http.Request) (any, error) {
 		if !IstPVE() {
 			return map[string]any{"pve": false}, nil
@@ -180,34 +227,8 @@ func (a *Agent) Lokal(oberflaeche http.Handler) http.Handler {
 		})
 	})
 	m.HandleFunc("GET /api/notfallblatt", a.notfallblatt)
-	m.Handle("/", oberflaeche)
-
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-		if r.Host != UIAdresse && r.Host != strings.Replace(UIAdresse, "127.0.0.1", "localhost", 1) {
-			http.Error(w, "nur lokal erreichbar", http.StatusForbidden)
-			return
-		}
-		if mitWeb && strings.HasPrefix(r.URL.Path, "/api/") {
-			h.Set("Cache-Control", "no-store")
-			token := r.Header.Get("X-TB-Token")
-			if r.Method == http.MethodGet && token == "" { // Links wie das Notfallblatt
-				if c, err := r.Cookie(keks); err == nil {
-					token = c.Value
-				}
-			}
-			if subtle.ConstantTimeCompare([]byte(token), []byte(a.lies().UIToken)) != 1 {
-				http.Error(w, "Bitte die Oberfläche über „tandembackup-agent oeffnen“ oder das Startmenü öffnen", http.StatusUnauthorized)
-				return
-			}
-			if r.Header.Get("X-TB-Token") != "" {
-				http.SetCookie(w, &http.Cookie{Name: keks, Value: token, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) //nolint:gosec // localhost ohne TLS
-			}
-		}
+		w.Header().Set("Cache-Control", "no-store")
 		m.ServeHTTP(w, r)
 	})
 }
@@ -330,29 +351,6 @@ func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) error
 	return nil
 }
 
-// ordner listet Ordner des Geräts zur Auswahl für einen Plan.
-func ordner(r *http.Request) (any, error) {
-	p := r.URL.Query().Get("pfad")
-	if p == "" {
-		return map[string]any{"pfad": "", "ordner": laufwerke()}, nil
-	}
-	if !filepath.IsAbs(p) {
-		return nil, errors.New("Ungültiger Pfad")
-	}
-	l, err := os.ReadDir(p)
-	if err != nil {
-		return nil, errors.New("Der Ordner ist nicht lesbar")
-	}
-	namen := []string{}
-	for _, d := range l {
-		if d.IsDir() {
-			namen = append(namen, filepath.Join(p, d.Name()))
-		}
-	}
-	slices.Sort(namen)
-	return map[string]any{"pfad": p, "eltern": filepath.Dir(p), "ordner": namen}, nil
-}
-
 var blatt = template.Must(template.New("").Parse(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Notfallblatt</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}
 code,.p{font-family:ui-monospace,monospace}.p{overflow:hidden;font-size:1.35rem;border:2px solid #111;padding:.8rem;margin:.5rem 0;word-break:break-all}
@@ -417,20 +415,33 @@ func (a *Agent) notfallblatt(w http.ResponseWriter, r *http.Request) {
 			_ = png.Encode(&bild, q)
 		}
 	}
+	if r.URL.Query().Get("form") == "json" { // das Windows-Programm druckt selbst
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"passwort": p, "repo": z.Zugang.Repo, "host": z.Host, "name": z.Name, "datum": time.Now().Format("02.01.2006"), "code": z.Pruefcode, "qr": bild.Bytes()})
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = blatt.Execute(w, map[string]any{"Passwort": p, "Repo": z.Zugang.Repo, "Host": z.Host, "Name": z.Name, "Datum": time.Now().Format("02.01.2006"), "Code": z.Pruefcode,
 		"QR": template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(bild.Bytes()))}) //nolint:gosec // selbst erzeugtes Bild
 }
 
-// Bedienen startet die lokale Schnittstelle, h ist die Oberfläche für Windows.
-func (a *Agent) Bedienen(ctx context.Context, h http.Handler) error {
-	l, err := horchen(a.Ordner)
+// Bedienen startet die lokale Schnittstelle.
+func (a *Agent) Bedienen(ctx context.Context) error {
+	alle, offen, err := horchen(a.Ordner)
 	if err != nil {
 		return err
 	}
-	s := &http.Server{Handler: a.Lokal(h), ReadHeaderTimeout: 10 * time.Second}
-	go func() { <-ctx.Done(); _ = s.Close() }()
-	if err := s.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+	fehler := make(chan error, 2)
+	start := func(l net.Listener, h http.Handler) {
+		s := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
+		go func() { <-ctx.Done(); _ = s.Close() }()
+		go func() { fehler <- s.Serve(l) }()
+	}
+	start(alle, a.Lokal())
+	if offen != nil {
+		start(offen, a.nurOffen(a.Lokal()))
+	}
+	if err := <-fehler; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

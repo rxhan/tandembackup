@@ -8,6 +8,7 @@ OutFile "${AUSGABE}"
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\TandemBackup"
 SetCompressor /SOLID lzma
+Icon "TandemBackup.ico"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\German.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 LangString fertig ${LANG_GERMAN} "TandemBackup ist installiert. Jetzt einrichten?"
@@ -28,6 +29,9 @@ Section
   SetRegView 64
   SetShellVarContext all
   SetOutPath "$INSTDIR"
+  ; Offene Fenster und Symbole halten das Programm fest.
+  nsExec::ExecToLog 'taskkill /f /im TandemBackup.exe'
+  Pop $0
   ; Bei einem Update hält der laufende Dienst die Programmdatei offen.
   ${If} ${FileExists} "$INSTDIR\tandembackup-agent.exe"
     nsExec::ExecToLog '"$INSTDIR\tandembackup-agent.exe" dienst-stoppen'
@@ -35,10 +39,12 @@ Section
   ${EndIf}
   File /oname=tandembackup-agent.exe agent.exe
   File restic.exe
+  File TandemBackup.exe
   File LICENSE
   File LICENSE.restic
   WriteUninstaller "$INSTDIR\deinstallieren.exe"
-  CreateShortcut "$SMPROGRAMS\TandemBackup.lnk" "$INSTDIR\tandembackup-agent.exe" "oeffnen" "" "" SW_SHOWMINIMIZED
+  CreateShortcut "$SMPROGRAMS\TandemBackup.lnk" "$INSTDIR\TandemBackup.exe" "--einstellungen"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TandemBackup" '"$INSTDIR\TandemBackup.exe"'
   WriteRegStr HKLM "${REG}" "DisplayName" "TandemBackup"
   WriteRegStr HKLM "${REG}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${REG}" "Publisher" "TandemBackup"
@@ -52,8 +58,11 @@ Section
     SetErrorLevel 1
     Abort
   ${EndIf}
+  ; Über den Explorer startet das Symbol ohne die Administratorrechte der Installation.
+  IfSilent +2
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\TandemBackup.exe"'
   MessageBox MB_YESNO "$(fertig)" /SD IDNO IDNO ende
-    Exec '"$INSTDIR\tandembackup-agent.exe" oeffnen'
+    Exec '"$INSTDIR\TandemBackup.exe" --einstellungen'
   ende:
 SectionEnd
 
@@ -62,7 +71,11 @@ Section "Uninstall"
   SetShellVarContext all
   nsExec::ExecToLog '"$INSTDIR\tandembackup-agent.exe" dienst-entfernen'
   Pop $0
+  nsExec::ExecToLog 'taskkill /f /im TandemBackup.exe'
+  Pop $0
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "TandemBackup"
   Delete "$SMPROGRAMS\TandemBackup.lnk"
+  Delete "$INSTDIR\TandemBackup.exe"
   Delete "$INSTDIR\tandembackup-agent.exe"
   Delete "$INSTDIR\restic.exe"
   Delete "$INSTDIR\LICENSE"

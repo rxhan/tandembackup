@@ -11,7 +11,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Diagnosebefehl `node diagnose`.
 - Sicherung mit restic auf den eigenen Node, geprüfte Weiterleitung zum Partner, Wartungsfenster mit signierter Löschliste und Rückfallstand.
 - Weboberfläche auf Deutsch und Englisch mit Assistent, Übersicht, Verlauf und Einstellungen.
-- Agent für Linux (deb), Windows (Installationsprogramm) und Proxmox VE mit Notfallblatt. Bedienung unter Linux und Proxmox VE vollständig über die Kommandozeile, ohne offenen Port.
+- Agent für Linux (deb), Windows (Installationsprogramm) und Proxmox VE mit Notfallblatt. Bedienung unter Linux und Proxmox VE vollständig über die Kommandozeile.
+- Windows: eigenes Programm mit Symbol im Infobereich statt lokaler Weboberfläche. Der Agent öffnet auf keinem System mehr einen Port.
 - Zugang für Android-Handys mit ResticDroid.
 - Benachrichtigungen per E-Mail und Gotify, zweiter Faktor, verschlüsselte Sicherung der Konfiguration.
 - `install.sh` prüft die Voraussetzungen und startet den Node.

@@ -49,6 +49,10 @@ jobs:
           for t in fakes werkzeug geraet; do docker build -f test/integration/Dockerfile --target $t -t tandembackup-$t:dev .; done
       - if: matrix.gruppe == 'oberflaeche'
         run: docker build -f test/integration/Dockerfile --target browser -t tandembackup-browser:dev .
+      - if: matrix.gruppe == 'proxmox' # prüft auch das Windows-Programm
+        run: |
+          docker build --target gui -t tandembackup-gui:dev .
+          docker build -f test/integration/Dockerfile --target fenster -t tandembackup-fenster:dev .
       - if: matrix.gruppe == 'update'
         # Vor dem ersten Release dient der erste Stand mit Sicherungskern als Vorversion.
         run: test/integration/alt.sh "$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || git log --format=%H --grep '^Phase 2' | tail -n 1)"
