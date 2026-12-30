@@ -12,3 +12,5 @@ web/agent/dist/*
 !web/dist/.gitkeep
 !web/agent/dist/.gitkeep
 !test/integration/browser
+!pakete
+!LICENSE

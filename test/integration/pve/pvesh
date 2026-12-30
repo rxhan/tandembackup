@@ -1,0 +1,5 @@
+#!/bin/sh
+# Nachbau: gibt die Gäste eines Clusters mit zwei Hosts aus.
+[ "$*" = "get /cluster/resources --type vm --output-format json" ] || { echo "unerwartet: $*" >&2; exit 2; }
+h=$(hostname)
+echo "[{\"vmid\":100,\"type\":\"qemu\",\"name\":\"mail\",\"status\":\"running\",\"node\":\"$h\"},{\"vmid\":101,\"type\":\"lxc\",\"name\":\"web\",\"status\":\"running\",\"node\":\"$h\"},{\"vmid\":102,\"type\":\"qemu\",\"name\":\"kaputt\",\"status\":\"stopped\",\"node\":\"$h\"},{\"vmid\":900,\"type\":\"qemu\",\"name\":\"fremd\",\"status\":\"running\",\"node\":\"anderer\"}]"

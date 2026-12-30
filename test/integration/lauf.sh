@@ -16,7 +16,7 @@ frei=$(df -Pm "$(docker info -f '{{.DockerRootDir}}')" | awk 'NR==2{print $4}');
 if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
   L=$(mktemp -d "${TMPDIR:-/tmp}/bblogs.XXXXXX"); rc=0; declare -A J
   # Wellen, damit zwei Kerne und 4 GB RAM reichen
-  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche"; do
+  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche proxmox"; do
     for t in $welle; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
     for t in $welle; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
   done
@@ -31,7 +31,8 @@ case $TEIL in
   wartung) G=6 ;;
   platte) G=7 ;;
   oberflaeche) G=8 ;;
-  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche]"; exit 2 ;;
+  proxmox) G=9 ;;
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox]"; exit 2 ;;
 esac
 P=bbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/bbtest.XXXXXX"); FEHLER=0
 UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
@@ -207,7 +208,7 @@ pruef "alte Adresse ist nach der Übergangszeit gesperrt" sh -c "docker exec $P-
 fi
 fi
 
-case $TEIL in sicherung|schutz|wartung|platte) . test/integration/kern.sh ;; esac
+case $TEIL in sicherung|schutz|wartung|platte|proxmox) . test/integration/kern.sh ;; esac
 
 echo "== Diagnose, Rechte, Geheimnisse"
 in_ node-a node diagnose >"$T/diag" 2>&1; sed 's/^/     /' "$T/diag"

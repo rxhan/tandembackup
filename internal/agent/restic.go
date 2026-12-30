@@ -34,7 +34,7 @@ func findeRestic() string {
 		name = "restic.exe"
 	}
 	if p, err := os.Executable(); err == nil {
-		for _, o := range []string{filepath.Dir(p), "/usr/lib/bruderbackup-agent"} {
+		for _, o := range []string{"/usr/lib/bruderbackup-agent", filepath.Dir(p)} {
 			if _, err := os.Stat(filepath.Join(o, name)); err == nil {
 				return filepath.Join(o, name)
 			}

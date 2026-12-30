@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl enable bruderbackup-agent.service
+	systemctl restart bruderbackup-agent.service
+	echo "BruderBackup einrichten: sudo bruderbackup-agent oeffnen"
+fi

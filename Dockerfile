@@ -6,7 +6,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/quelle ./
 RUN mkdir -p ../dist ../agent/dist && npx tsc --noEmit && node bau.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS bau
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS quelle
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod go mod download
@@ -15,6 +15,8 @@ COPY internal internal
 COPY web web
 COPY --from=web /web/dist web/dist
 COPY --from=web /web/agent/dist web/agent/dist
+
+FROM quelle AS bau
 ARG TARGETOS TARGETARCH VERSION=dev
 RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/...
@@ -22,6 +24,33 @@ RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-g
 # Nur für Tests und Pakete: das fertige Agent-Programm
 FROM scratch AS agent
 COPY --from=bau /out/agent /bruderbackup-agent
+
+# Installationspakete: docker build --target pakete --build-arg VERSION=1.2.3 -o ausgabe .
+FROM quelle AS agenten
+ARG VERSION=dev
+RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
+    for z in linux/amd64 linux/arm64 windows/amd64; do CGO_ENABLED=0 GOOS=${z%/*} GOARCH=${z#*/} \
+      go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/${z%/*}_${z#*/}/" ./cmd/agent || exit 1; done
+ARG RESTIC=0.20.0
+RUN cd /tmp && lade() { wget -qO "$1" "https://github.com/restic/restic/releases/download/v$RESTIC/$1" && echo "$2  $1" | sha256sum -c -; } \
+ && lade "restic_${RESTIC}_linux_amd64.bz2" 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 \
+ && lade "restic_${RESTIC}_linux_arm64.bz2" 1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef \
+ && lade "restic_${RESTIC}_windows_amd64.zip" bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe \
+ && for a in amd64 arm64; do bunzip2 -c "restic_${RESTIC}_linux_$a.bz2" >"/out/linux_$a/restic" || exit 1; done \
+ && unzip -q "restic_${RESTIC}_windows_amd64.zip" && mv "restic_${RESTIC}_windows_amd64.exe" /out/windows_amd64/restic.exe && rm restic_*
+
+FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS pakete-bau
+RUN apt-get update && apt-get install -y --no-install-recommends nsis && rm -rf /var/lib/apt/lists/*
+COPY --from=agenten /out /ein
+COPY LICENSE /ein/LICENSE
+COPY pakete/LICENSE.restic /ein/
+COPY pakete /pakete
+WORKDIR /pakete
+ARG VERSION=dev
+RUN VERSION=$VERSION sh bauen.sh
+
+FROM scratch AS pakete
+COPY --from=pakete-bau /aus /
 
 FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS acme
 ARG ACME_VERSION=3.1.8 ACME_SHA256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7

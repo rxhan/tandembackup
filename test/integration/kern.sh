@@ -28,6 +28,10 @@ summen() { docker exec $P-$1 sh -c "cd $2 && find . -type f | sort | xargs sha25
 platte() { docker run --rm --label $P --network none --entrypoint restic -v $P-daten-$1:/platte:ro -v "$T:/t" -e RESTIC_PASSWORD="$PW" bruderbackup-geraet:dev -r /platte/$2/$REPO --no-lock --no-cache "${@:3}"; }
 
 echo "== Gerät einrichten"
+if [ $TEIL = proxmox ]; then # Nachbau der Proxmox-Werkzeuge, bevor der Agent startet
+  docker cp -q test/integration/pve/. $P-geraet:/usr/local/bin/
+  in_ geraet sh -c 'mkdir -p /vm /neu /etc/pve/qemu-server; head -c 20m /dev/urandom >/vm/100; head -c 5m /dev/urandom >/vm/101; echo "memory: 2048" >/etc/pve/qemu-server/100.conf'
+fi
 dienst geraet; probe geraet 30m
 pruef "Gerät koppelt sich mit Einmalcode" anmelden geraet Laptop
 api a PATCH /api/geraete/"$(status a '.geraete[0].id')" '{"verwaltung":true}' >/dev/null
@@ -43,6 +47,31 @@ pruef "Sicherung erfolgreich" lauf_auf geraet sicherung
 pruef "Kopie beim Bruder ist angekommen" warte 60 synchron
 summen geraet /quelle >"$T/soll"
 [ $FEHLER = 0 ] || { echo "Grundaufbau gescheitert"; docker exec $P-geraet cat /tmp/agent.log; docker logs $P-node-a 2>&1 | tail -n 8; docker logs $P-node-b 2>&1 | tail -n 15; docker run --rm -v $P-daten-b:/d:ro bruderbackup-werkzeug:dev ls -laR /d | head -40; df -h / | tail -1; exit 1; }
+
+if [ $TEIL = proxmox ]; then
+echo "== Proxmox VE mit nachgebauten Werkzeugen"
+pve() { g geraet api GET /api/pve | feld '[.gaeste[]|.id+.typ]|sort|join(" ")'; }
+pruef "Agent erkennt den Host und nur dessen eigene VMs" [ "$(zst geraet .system) $(pve)" = "proxmox 100qemu 101lxc 102qemu" ]
+plan() { g geraet api PUT /api/plaene "[{\"name\":\"VMs\",\"art\":\"proxmox\",\"zeit\":\"02:00\",\"aktiv\":true,\"gaeste\":$1}]" >/dev/null; }
+snaps() { g geraet api GET "/api/snapshots?quelle=$1" | feld "[.[]|select(.paths[0]|test(\"$2\"))]|sort_by(.time)|${3:-length}"; }
+plan '["100","101"]'
+pruef "VM und Container gesichert" lauf_auf geraet sicherung
+pruef "ohne Zwischenspeicher als Datenstrom, je ein Snapshot" [ "$(snaps r vzdump-qemu-100.vma) $(snaps r vzdump-lxc-101.tar)" = "1 1" ]
+HOST=$(g geraet api GET '/api/snapshots?quelle=r' | feld '[.[]|select(.paths|index("/etc/pve"))]|last|.id')
+pruef "Host-Konfiguration mitgesichert" sh -c "docker exec $P-node-a true; [ -n '$HOST' ] && [ '$HOST' != null ]"
+pruef "Kopien beim Bruder" warte 60 synchron
+plan '["100","102"]'
+pruef "eine VM scheitert: Bericht nennt den Fehler" lauf_auf geraet sicherung "0 vm"
+pruef "die andere VM wurde trotzdem gesichert, von der gescheiterten bleibt kein halber Stand" [ "$(snaps r vzdump-qemu-100.vma) $(snaps r vzdump-qemu-102.vma)" = "2 0" ]
+zurueck() { g geraet api POST /api/pve/wiederherstellen "{\"snapshot\":\"$1\",\"quelle\":\"b\",\"neue_id\":\"$2\",\"storage\":\"local-lvm\"}"; }
+Q=$(snaps b vzdump-qemu-100.vma 'last|.id'); C=$(snaps b vzdump-lxc-101.tar 'last|.id')
+pruef "vorhandene VM wird nicht überschrieben" nicht zurueck "$Q" 101
+pruef "VM aus der Kopie beim Bruder unter neuer ID" zurueck "$Q" 200
+pruef "Container aus der Kopie beim Bruder unter neuer ID" zurueck "$C" 201
+pruef "beide Datenströme sind identisch" in_ geraet sh -c 'cmp /vm/100 /neu/qemu-200 && cmp /vm/101 /neu/lxc-201'
+pruef "Snapshot ohne VM abgelehnt" nicht zurueck "$HOST" 202
+pruef "Fehler von Proxmox kommt an" sh -c "docker exec $P-geraet touch /neu/voll; docker exec $P-geraet bruderbackup-agent api POST /api/pve/wiederherstellen '{\"snapshot\":\"$Q\",\"quelle\":\"b\",\"neue_id\":\"203\",\"storage\":\"local-lvm\"}' 2>&1 | grep -q 'Proxmox meldet: .*kein Platz'"
+fi
 
 if [ $TEIL = sicherung ]; then
 echo "== Zweites Gerät, Deduplizierung (Kriterium 7, verkleinert auf 100 MB)"

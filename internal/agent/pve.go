@@ -140,18 +140,22 @@ func (a *Agent) StellePVEWieder(ctx context.Context, w PVEAuftrag) error {
 	q := a.befehl(ctx, w.Quelle, "dump", "--no-lock", snaps[i].ID, "/"+datei)
 	var f1, f2 grenzPuffer
 	q.Stderr, ziel.Stderr, ziel.Stdout = &f1, &f2, &f2
-	if ziel.Stdin, err = q.StdoutPipe(); err != nil {
+	strom, err := q.StdoutPipe()
+	if err != nil {
 		return err
 	}
+	ziel.Stdin = strom
 	if err := ziel.Start(); err != nil {
 		return err
 	}
 	e1 := q.Start()
+	_ = strom.Close() // sonst wartet restic ewig, wenn Proxmox vorzeitig abbricht
 	e2 := ziel.Wait()
 	if e1 == nil {
 		e1 = a.deute(q.Wait(), &f1)
 	}
 	if e2 != nil {
+		e1 = nil // Folgefehler: restic verliert nur seinen Abnehmer
 		e2 = fmt.Errorf("Proxmox meldet: %s", strings.TrimSpace(f2.String()))
 	}
 	err = errors.Join(e1, e2)

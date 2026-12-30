@@ -167,9 +167,13 @@ func befehl(arg []string) error {
 		return zeige(ruf("POST", "/api/jetzt/sicherung", nil))
 	case "zustand":
 		return zeige(ruf("GET", "/api/zustand", nil))
-	case "oeffnen":
+	case "oeffnen", "oeffnen-erhoeht":
 		t, err := liesToken()
 		if err != nil {
+			if arg[0] == "oeffnen" && mehrRechte() {
+				return nil
+			}
+			zeigeFehler(err)
 			return err
 		}
 		link := "http://" + agent.UIAdresse + "/#" + t

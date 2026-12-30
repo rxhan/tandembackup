@@ -1,0 +1,21 @@
+[Unit]
+Description=BruderBackup Agent
+Documentation=https://github.com/rxhan/tandembackup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# root ist nötig, um alle Dateien zu lesen und mit ihren Rechten wiederherzustellen.
+ExecStart=/usr/bin/bruderbackup-agent dienst
+Restart=on-failure
+RestartSec=30
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+StateDirectory=bruderbackup-agent
+StateDirectoryMode=0700
+KillMode=mixed
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
