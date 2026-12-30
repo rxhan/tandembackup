@@ -4,5 +4,5 @@ if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
 	systemctl daemon-reload
 	systemctl enable tandembackup-agent.service
 	systemctl restart tandembackup-agent.service
-	echo "TandemBackup einrichten: sudo tandembackup-agent oeffnen"
+	echo "TandemBackup einrichten: sudo tandembackup-agent einrichten"
 fi

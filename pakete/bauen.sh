@@ -22,7 +22,7 @@ for a in amd64 arm64; do
 		Homepage: https://github.com/rxhan/tandembackup
 		Description: Sichert dieses Gerät verschlüsselt auf den eigenen Backup-Node
 		 Der Agent verschlüsselt mit restic auf dem Gerät und verbindet sich nur
-		 nach außen. Bedient wird er über eine Oberfläche auf localhost.
+		 nach außen. Bedient wird er über die Kommandozeile.
 	C
 	dpkg-deb --root-owner-group --build $w /aus/tandembackup-agent_${V}_$a.deb
 	t=/tmp/tar/tandembackup-agent_${V}_linux_$a; mkdir -p $t

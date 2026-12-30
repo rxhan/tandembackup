@@ -4,7 +4,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,9 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"tandembackup/internal/agent"
+	agentweb "tandembackup/web/agent"
 )
 
 const dienstName = "TandemBackupAgent"
@@ -58,6 +64,9 @@ func ohneBefehl() error {
 func systemBefehl(arg []string) error {
 	if arg[0] == "windows-dienst" { // so ruft die Dienststeuerung das Programm auf
 		return svc.Run(dienstName, handler{})
+	}
+	if arg[0] == "oeffnen" || arg[0] == "oeffnen-erhoeht" {
+		return oeffnen(arg[0] == "oeffnen")
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -143,4 +152,38 @@ func zeigeFehler(err error) {
 	t, _ := windows.UTF16PtrFromString(err.Error())
 	k, _ := windows.UTF16PtrFromString("TandemBackup")
 	_, _ = windows.MessageBox(0, t, k, windows.MB_ICONERROR)
+}
+
+func oberflaeche() http.Handler { return agentweb.Handler() }
+
+func anmelden(r *http.Request) error {
+	t, err := liesToken()
+	r.Header.Set("X-TB-Token", t)
+	return err
+}
+
+func liesToken() (string, error) {
+	b, err := os.ReadFile(filepath.Join(ordner(), "agent.json"))
+	if errors.Is(err, os.ErrPermission) {
+		return "", errors.New("Bitte mit Administratorrechten ausführen")
+	} else if err != nil {
+		return "", errors.New("Der Agent-Dienst läuft noch nicht")
+	}
+	var z agent.Zustand
+	err = json.Unmarshal(b, &z)
+	return z.UIToken, err
+}
+
+func oeffnen(erhoehen bool) error {
+	t, err := liesToken()
+	if err != nil {
+		if erhoehen && mehrRechte() {
+			return nil
+		}
+		zeigeFehler(err)
+		return err
+	}
+	link := "http://" + agent.UIAdresse + "/#" + t
+	fmt.Println(link)
+	return zeigeBrowser(link)
 }

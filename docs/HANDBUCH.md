@@ -28,7 +28,7 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 
 **Gotify.** Unter „Einstellungen“ > „Benachrichtigungen“ die Adresse deines Gotify-Servers und den Token einer dort angelegten App eintragen, dann „Testnachricht senden“. Der Server braucht `https://` mit gültigem Zertifikat und eine öffentliche Adresse; Ziele im Heimnetz sind gesperrt.
 
-**Später ändern.** Alle Angaben des Assistenten stehen auch unter „Einstellungen“. Neue Adresse oder neuer UDP-Port: Dein Tandempartner trägt sie bei sich unter Einstellungen > Partner nach, und auf deinen Geräten änderst du die Adresse im Agent auf der Startseite. Ein alter DNS-Eintrag bleibt bei IONOS stehen und lässt sich dort löschen.
+**Später ändern.** Alle Angaben des Assistenten stehen auch unter „Einstellungen“. Neue Adresse oder neuer UDP-Port: Dein Tandempartner trägt sie bei sich unter Einstellungen > Partner nach, und auf deinen Geräten änderst du die Adresse im Agent auf der Startseite, unter Linux mit `sudo tandembackup-agent adresse NEUE-ADRESSE`. Ein alter DNS-Eintrag bleibt bei IONOS stehen und lässt sich dort löschen.
 
 **Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Partner. Der Partner muss den Prüfcode dieses Geräts einmal bestätigen.
 
@@ -37,9 +37,23 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten.
 
 - **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt.
-- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./tandembackup-agent_*.deb`, danach `sudo tandembackup-agent oeffnen`. Ohne Bildschirm: `ssh -L 8484:127.0.0.1:8484 benutzer@gerät` und den Link am eigenen Rechner öffnen.
-- **Proxmox VE:** wie Debian, auf dem Host. Im Agent „Neuer Plan für VMs“ wählen. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
+- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./tandembackup-agent_*.deb`, danach `sudo tandembackup-agent einrichten`. Der Befehl fragt alles Nötige ab. Auch danach läuft alles über die Kommandozeile, siehe unten.
+- **Proxmox VE:** wie Debian, auf dem Host. `einrichten` bietet einen Plan für alle VMs an, einzelne wählt `plan-vm`. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
 - **Android:** siehe unten.
+
+### Kommandozeile (Linux, Proxmox VE)
+
+Alle Befehle brauchen `sudo`, `tandembackup-agent hilfe` zeigt die vollständige Liste.
+
+    tandembackup-agent zustand                              Stand der Dinge
+    tandembackup-agent plan --ohne '*.tmp' Daten 20:00 /home /etc
+    tandembackup-agent plan-vm VMs 02:00 100 101            ohne Nummern: alle
+    tandembackup-agent sichern                              jetzt sichern
+    tandembackup-agent adresse backup.example.com:8443      neue Adresse des Nodes
+
+Der Agent öffnet keinen Port. Seinen Socket in `/var/lib/tandembackup-agent` erreicht nur root.
+
+### Notfallblatt
 
 Der Agent erzeugt das **Notfallblatt**. Zweimal drucken und getrennt aufbewahren. Erst nach Eingabe des Prüfcodes vom Blatt beginnen die Sicherungen.
 
@@ -60,9 +74,15 @@ Ohne Root enthalten sind Fotos, Videos, Downloads und andere freie Ordner. Nicht
 
 ## 3. Wiederherstellen
 
-**Einzelne Dateien:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Partner“ wählen.
+**Einzelne Dateien unter Windows:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Partner“ wählen.
 
-**VM oder Container:** genauso, auf dem Proxmox-Host. Es entsteht immer eine neue VM mit neuer ID.
+**Einzelne Dateien unter Linux:** Ist der eigene Node beschädigt, bei jedem Befehl `--partner` ergänzen.
+
+    sudo tandembackup-agent staende
+    sudo tandembackup-agent dateien STAND /home
+    sudo tandembackup-agent wiederherstellen STAND --ziel /tmp/zurueck /home/bilder
+
+**VM oder Container:** auf dem Proxmox-Host `sudo tandembackup-agent vm-wiederherstellen STAND NEUE-ID SPEICHER`. Es entsteht immer eine neue VM mit neuer ID.
 
 **Gerät verloren:** altes Gerät im Node sperren, neues koppeln, „Vorhandenem Repository beitreten“ und das Passwort vom Notfallblatt eingeben.
 
