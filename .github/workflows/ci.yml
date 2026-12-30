@@ -68,9 +68,10 @@ jobs:
         with: { persist-credentials: false }
       - run: |
           for t in netz node; do docker build --target $t -t ghcr.io/rxhan/tandembackup-$t:latest .; done
-          sudo ip -6 addr add 2001:db8::5/64 dev eth0; sudo ip -6 route replace default via 2001:db8::1 dev eth0 onlink
-          sudo mkdir /mnt/bb && sudo nft list ruleset | sed 's/packets.*bytes [0-9]*//' > /tmp/vorher
-          sudo ./install.sh /mnt/bb --trotzdem | tee /tmp/aus && grep -q Einmalcode: /tmp/aus
+          if=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1) # heißt nicht überall eth0
+          sudo ip -6 addr add 2001:db8::5/64 dev "$if"; sudo ip -6 route replace default via 2001:db8::1 dev "$if" onlink
+          sudo mkdir /mnt/backup && sudo nft list ruleset | sed 's/packets.*bytes [0-9]*//' > /tmp/vorher
+          sudo ./install.sh /mnt/backup --trotzdem | tee /tmp/aus && grep -q Einmalcode: /tmp/aus
           curl -ksf https://127.0.0.1:8443/healthz && sudo nft list table inet tandembackup >/dev/null
           sudo nft delete table inet tandembackup; sudo nft list ruleset | sed 's/packets.*bytes [0-9]*//' | diff /tmp/vorher - || { echo "Host-Firewall verändert"; exit 1; }
   images:
