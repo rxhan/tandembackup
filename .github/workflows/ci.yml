@@ -20,6 +20,16 @@ jobs:
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with: { version: v2.16.0 }
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - run: GOOS=windows go vet ./cmd/agent
+      - run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --ignore bruderbackup --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD
+      - run: sh test/versionen.sh
+  oberflaeche:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          docker run --rm -v "$PWD:/r" -w /r/web/quelle node:24-alpine sh -c 'npm ci --ignore-scripts && npm audit --audit-level=high && node pruefe.mjs'
   geheimnisse:
     runs-on: ubuntu-latest
     steps:
@@ -28,13 +38,41 @@ jobs:
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact
   integration:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { gruppe: [sperre, stoerung, standard, sicherung, schutz, platte, wartung, oberflaeche, proxmox, update] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: |
+          for t in netz node agent; do docker build --target $t -t bruderbackup-$t:dev .; done
+          for t in fakes werkzeug geraet; do docker build -f test/integration/Dockerfile --target $t -t bruderbackup-$t:dev .; done
+      - if: matrix.gruppe == 'oberflaeche'
+        run: docker build -f test/integration/Dockerfile --target browser -t bruderbackup-browser:dev .
+      - if: matrix.gruppe == 'update'
+        # Vor dem ersten Release dient der erste Stand mit Sicherungskern als Vorversion.
+        run: test/integration/alt.sh "$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || git log --format=%H --grep '^Phase 2' | tail -n 1)"
+      - run: bash test/integration/lauf.sh ${{ matrix.gruppe }}
+  pakete:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --target pakete -o ausgabe .
+      - run: test/pakete.sh ausgabe && test/windows-wine.sh ausgabe && test/install.sh
+  installation:
+    # Wegwerf-Maschine: Hier darf der Node wirklich im Host-Netz starten.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: |
-          for t in netz node; do docker build --target $t -t bruderbackup-$t:dev .; done
-          for t in fakes werkzeug; do docker build -f test/integration/Dockerfile --target $t -t bruderbackup-$t:dev .; done
-      - run: bash test/integration/lauf.sh
+          for t in netz node; do docker build --target $t -t ghcr.io/rxhan/tandembackup-$t:latest .; done
+          sudo ip -6 addr add 2001:db8::5/64 dev eth0; sudo ip -6 route replace default via 2001:db8::1 dev eth0 onlink
+          sudo mkdir /mnt/bb && sudo nft list ruleset | sed 's/packets.*bytes [0-9]*//' > /tmp/vorher
+          sudo ./install.sh /mnt/bb --trotzdem | tee /tmp/aus && grep -q Einmalcode: /tmp/aus
+          curl -ksf https://127.0.0.1:8443/healthz && sudo nft list table inet bruderbackup >/dev/null
+          sudo nft delete table inet bruderbackup; sudo nft list ruleset | sed 's/packets.*bytes [0-9]*//' | diff /tmp/vorher - || { echo "Host-Firewall verändert"; exit 1; }
   images:
     runs-on: ubuntu-latest
     strategy:

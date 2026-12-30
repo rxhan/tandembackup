@@ -1,0 +1,126 @@
+# Handbuch
+
+1. [Node einrichten](#1-node-einrichten) · 2. [Geräte](#2-geräte) · 3. [Wiederherstellen](#3-wiederherstellen) · 4. [Große Erstsicherung per USB](#4-große-erstsicherung-per-usb) · 5. [Updates und Rückkehr](#5-updates-und-rückkehr) · 6. [Node ersetzen](#6-node-ersetzen) · 7. [Hilfe bei Problemen](#7-hilfe-bei-problemen)
+
+Alle `docker compose`-Befehle laufen auf dem Node im Ordner `bruderbackup`.
+
+## 1. Node einrichten
+
+**Datenträger.** SSD oder Festplatte mit ext4, dauerhaft in `/etc/fstab` eingetragen, mit der Option `nofail`. Keine SD-Karte. Fehlt die Platte später, schreibt der Node nichts.
+
+**Starten.** Beide Befehle aus der [README](../README.md#schnellstart) ausführen. `sudo ./install.sh /mnt/backup --pruefen` prüft nur und verändert nichts.
+
+**Assistent.** Im Browser die angezeigte Adresse öffnen. Beim ersten Mal warnt der Browser, weil es noch kein Zertifikat gibt.
+
+| Schritt | Was du brauchst |
+|---|---|
+| Zugang | Einmalcode, neues Passwort für die Oberfläche |
+| Speicher | nichts |
+| IONOS und Domain | Domain, Subdomain, Update-URL für DynDNS und API-Key aus dem IONOS Developer Portal |
+| Zertifikat | erst Probelauf, dann echtes Zertifikat |
+| WireGuard | UDP-Port im Router freigeben, nur IPv6 |
+| Bruder | Einladung schicken, Antwort einlesen, Prüfcode am Telefon vergleichen |
+| Erstes Gerät, Notfallblatt | siehe unten |
+
+**Danach öffnest du den Node über seinen Namen**, zum Beispiel `https://node.example.com:8443`. Findet der Browser ihn nicht: In der FRITZ!Box unter Heimnetz > Netzwerk > Netzwerkeinstellungen den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen.
+
+**Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Bruder. Der Bruder muss den Prüfcode dieses Geräts einmal bestätigen.
+
+## 2. Geräte
+
+Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten.
+
+- **Windows 10/11:** `bruderbackup-agent-setup.exe` ausführen, danach „BruderBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt.
+- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./bruderbackup-agent_*.deb`, danach `sudo bruderbackup-agent oeffnen`. Ohne Bildschirm: `ssh -L 8484:127.0.0.1:8484 benutzer@gerät` und den Link am eigenen Rechner öffnen.
+- **Proxmox VE:** wie Debian, auf dem Host. Im Agent „Neuer Plan für VMs“ wählen. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
+- **Android:** siehe unten.
+
+Der Agent erzeugt das **Notfallblatt**. Zweimal drucken und getrennt aufbewahren. Erst nach Eingabe des Prüfcodes vom Blatt beginnen die Sicherungen.
+
+Alle Pakete prüfen: `sha256sum -c SHA256SUMS --ignore-missing` und `gh attestation verify <Datei> --repo rxhan/tandembackup`.
+
+### Android
+
+Die Sicherung übernimmt die freie App [ResticDroid](https://f-droid.org/packages/io.github.jayxt.resticdroid) (ab Android 8). Sie ist nur auf Englisch verfügbar.
+
+1. Im Node unter „Geräte“ > „Gerät hinzufügen“ „Android“ wählen. Die Zugangsdaten nur jetzt kopieren, am einfachsten im Browser des Handys.
+2. In der App unter **Repositories** ein neues vom Typ **REST** anlegen: Adresse, Benutzername und Zugangspasswort eintragen.
+3. Als Repository-Passwort ein eigenes langes Passwort wählen und **aufschreiben**. Es ist nicht das Zugangspasswort.
+4. Unter **Profiles** eine Vorlage wählen, zum Beispiel Fotos, und dieses Repository zuordnen. Zeitplan einstellen, als Bedingung ein ungedrosseltes Netz (*unmetered network*) oder dein WLAN.
+5. **Retention** (automatisches Löschen) im Profil abschalten. Der Node lehnt Löschen ab, und die App würde Fehler melden.
+6. Einmal von Hand starten. Danach zeigt der Node das Handy mit Zeitpunkt der letzten Sicherung.
+
+Ohne Root enthalten sind Fotos, Videos, Downloads und andere freie Ordner. Nicht enthalten sind App-interne Daten, zum Beispiel Chatverläufe. Dafür die Sicherung der jeweiligen App nutzen. Das Handy braucht im Heimnetz die Rebind-Ausnahme aus Abschnitt 1. Alte Handy-Sicherungen werden nicht automatisch gelöscht.
+
+## 3. Wiederherstellen
+
+**Einzelne Dateien:** Agent öffnen > „Wiederherstellen“ > Stand wählen > Dateien ankreuzen > Zielordner. Ist der eigene Node beschädigt, als Quelle „Kopie beim Bruder“ wählen.
+
+**VM oder Container:** genauso, auf dem Proxmox-Host. Es entsteht immer eine neue VM mit neuer ID.
+
+**Gerät verloren:** altes Gerät im Node sperren, neues koppeln, „Vorhandenem Repository beitreten“ und das Passwort vom Notfallblatt eingeben.
+
+**Alles verloren:** Die Platte des Bruders holen, an einen Linux-Rechner anschließen und `restic` installieren:
+
+    restic -r /mnt/platte/gast/<Repository> --no-lock snapshots
+    restic -r /mnt/platte/gast/<Repository> --no-lock restore latest --target /tmp/wiederhergestellt
+
+Kennung und Passwort stehen auf dem Notfallblatt.
+
+## 4. Große Erstsicherung per USB
+
+Viele hundert GB dauern über die Leitung Tage. Schneller geht es mit einer Platte:
+
+1. Beide Nodes koppeln, die Geräte zu Hause fertig sichern lassen. Unter „Geräte“ prüfen, dass keine Sicherung läuft.
+2. USB-Platte an deinen Node anschließen und kopieren: `sudo rsync -a /mnt/backup/bruderbackup/eigene/ /mnt/usb/eigene/`
+3. Beim Bruder: `docker compose stop`, dann
+   `sudo rsync -a --ignore-existing /mnt/usb/eigene/ /mnt/backup/bruderbackup/gast/` und
+   `sudo chown -R 10001:10001 /mnt/backup/bruderbackup/gast`, danach `docker compose up -d`.
+4. Der Node überträgt nur noch, was seit dem Kopieren dazukam.
+
+Auf der USB-Platte liegen nur verschlüsselte Daten.
+
+## 5. Updates und Rückkehr
+
+    docker compose pull && docker compose up -d
+
+Vor einer Änderung an der Datenbank legt der Node von selbst eine Kopie an. Die beiden Nodes dürfen eine Zwischenversion auseinanderliegen.
+
+**Zurück zur vorigen Version:** In `.env` die alte Version eintragen, zum Beispiel `BB_VERSION=0.1.0`, dann `docker compose up -d`. Meldet der Node im Log, die Datenbank stamme von einer neueren Version, die Kopie zurückspielen:
+
+    docker compose stop node
+    docker compose run --rm --entrypoint sh node -c 'ls /config/node.db.vor-*'
+    docker compose run --rm --entrypoint sh node -c 'cp /config/node.db.vor-<Rest des Namens> /config/node.db && rm -f /config/node.db-wal /config/node.db-shm'
+    docker compose up -d
+
+Die Sicherungen selbst sind davon nicht betroffen.
+
+**Agenten:** neues Paket über das alte installieren.
+
+## 6. Node ersetzen
+
+Vorher regelmäßig unter „Einstellungen“ > „Konfiguration sichern“ eine Datei speichern und **nicht auf dem Node** aufbewahren.
+
+1. Neuen Node mit der alten Platte bis einschließlich `install.sh` einrichten. Ein anderes Modell ist möglich.
+2. Datei einspielen:
+
+        docker compose stop node
+        read -rs BB_KONFIG_PASSWORT && export BB_KONFIG_PASSWORT
+        docker compose run --rm -T -e BB_KONFIG_PASSWORT node konfig-laden < bruderbackup-konfiguration.age
+        docker compose up -d
+3. Bekommt der neue Node eine andere Adresse im Heimnetz, die Portfreigabe im Router anpassen.
+
+Ohne diese Datei musst du neu koppeln. Die Sicherungen auf der Platte bleiben mit `restic` lesbar.
+
+**Entfernen:** `docker compose stop && docker compose run --rm netz aufraeumen && docker compose down`. Ohne `aufraeumen` bleibt die Tabelle `inet bruderbackup` bis zum Neustart des Hosts bestehen.
+
+## 7. Hilfe bei Problemen
+
+| Anzeichen | Abhilfe |
+|---|---|
+| Irgendetwas stimmt nicht | `docker compose exec node node diagnose` prüft alles und nennt den nächsten Schritt. |
+| Passwort der Oberfläche vergessen | `docker compose exec node node passwort-zuruecksetzen`, dann `docker compose restart node`. Der neue Einmalcode steht im Log. |
+| Kein Tunnel | Portfreigabe an einem der beiden Standorte prüfen: UDP, IPv6. Eine eigene Firewall auf dem Host muss den Port ebenfalls erlauben. |
+| „Datenträger nicht eingehängt“ | Kabel prüfen, `sudo mount -a`, dann `docker compose restart node`. |
+| Agent findet den Node nicht | Beim Koppeln die IP-Adresse des Nodes angeben. |
+| Aufräumen brach ab | Meldung lesen. Bei auffälligen Snapshots erst alle Geräte prüfen, dann im Verwaltungsgerät freigeben. |

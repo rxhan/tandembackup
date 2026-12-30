@@ -48,6 +48,43 @@ pruef "Kopie beim Bruder ist angekommen" warte 60 synchron
 summen geraet /quelle >"$T/soll"
 [ $FEHLER = 0 ] || { echo "Grundaufbau gescheitert"; docker exec $P-geraet cat /tmp/agent.log; docker logs $P-node-a 2>&1 | tail -n 8; docker logs $P-node-b 2>&1 | tail -n 15; docker run --rm -v $P-daten-b:/d:ro bruderbackup-werkzeug:dev ls -laR /d | head -40; df -h / | tail -1; exit 1; }
 
+if [ $TEIL = update ]; then
+echo "== Update von der Vorversion (Kriterium 14)"
+stand() { api a GET /api/status | feld '[.name,.geraete[0].name,.geraete[0].gesichert>0,(.repos|length),.bruder.code]|tostring'; }
+wechsel() { docker rm -f $P-netz-$1 $P-node-$1 >/dev/null; netz $1 "$2"; node $1 "$2" $3; warte 60 api $1 GET /api/status; }
+version() { status $1 .version; }
+VORHER=$(stand); echo "     vorher: $(version a)"
+NODEBILD=bruderbackup-node:dev NETZBILD=bruderbackup-netz:dev
+pruef "Node A startet mit der neuen Version" wechsel a "$IFA" example.com
+pruef "Version gewechselt, Einstellungen und Geräte unverändert" sh -c "[ '$(version a)' = dev ] && [ '$(stand)' = '$VORHER' ]"
+pruef "Tunnel zwischen neuer und alter Version" warte 60 beide
+echo neu | docker exec -i $P-geraet sh -c 'cat >/quelle/nach-update'
+pruef "Sicherung nach dem Update" lauf_auf geraet sicherung
+pruef "neuer Node überträgt an die alte Version" warte 60 synchron
+pruef "Node B startet mit der neuen Version" wechsel b "$IFB" example.org
+pruef "Tunnel zwischen zwei neuen Nodes" warte 60 beide
+echo neuer | docker exec -i $P-geraet sh -c 'cat >/quelle/nach-update2'
+pruef "Sicherung mit zwei neuen Nodes" lauf_auf geraet sicherung
+pruef "Übertragung mit zwei neuen Nodes" warte 60 synchron
+platte b gast snapshots --json >"$T/snaps" 2>"$T/snapsfehler"
+pruef "Repository beim Bruder vollständig, alte und neue Stände" sh -c "cat $T/snapsfehler; docker exec -i $P-geraet jq -c '[.[].time]' <$T/snaps; [ \$(docker exec -i $P-geraet jq length <$T/snaps) = 3 ]"
+pruef "Repository beim Bruder besteht restic check" platte b gast check --read-data
+
+echo "== Erstbefüllung der Kopie über eine USB-Platte"
+docker stop -t 2 $P-node-b >/dev/null; docker exec $P-geraet sh -c "echo '$IP4 node.example.com' >>/etc/hosts"
+api a POST /api/geraete/android '{"name":"Handy"}' >"$T/handy"
+in_ geraet sh -c 'mkdir /bilder; head -c 60m /dev/urandom >/bilder/film'
+handy() { docker exec -e RESTIC_PASSWORD=handy-passwort -e RESTIC_REST_USERNAME="$(feld .nutzer <"$T/handy")" -e RESTIC_REST_PASSWORD="$(feld .passwort <"$T/handy")" $P-geraet restic -r "rest:$(feld .adresse <"$T/handy")" "$@"; }
+handy_sichert() { handy init && handy backup /bilder; }
+pruef "erste Sicherung bei ausgeschaltetem Bruder" handy_sichert
+docker run --rm --label $P -v $P-daten-a:/a:ro -v $P-daten-b:/b bruderbackup-werkzeug:dev sh -c "cd /a/eigene; for r in *; do [ \$r = $REPO ] || cp -a \$r /b/gast/; done"
+v=$(in_ wirt-a cat /sys/class/net/bb0/statistics/tx_bytes); docker start $P-node-b >/dev/null
+pruef "Bruder übernimmt den kopierten Ordner" warte 90 synchron
+v=$(($(in_ wirt-a cat /sys/class/net/bb0/statistics/tx_bytes)-v)); echo "     durch den Tunnel: $((v/1024)) KB statt 60 MB"
+pruef "der Tunnel überträgt die Daten nicht noch einmal" [ $v -lt 3000000 ]
+pruef "Kontingent zählt den kopierten Ordner mit" sh -c "[ $(status b .bruder.gast_belegt) -gt 90000000 ]"
+fi
+
 if [ $TEIL = proxmox ]; then
 echo "== Proxmox VE mit nachgebauten Werkzeugen"
 pve() { g geraet api GET /api/pve | feld '[.gaeste[]|.id+.typ]|sort|join(" ")'; }
@@ -121,7 +158,7 @@ suche a "Laptop" >"$T/fund"; pruef "Gegenprobe: die Suche findet den Gerätename
 
 echo "== Totalverlust (Kriterium 1)"
 docker rm -fv $P-node-a $P-netz-a $P-geraet-x >/dev/null 2>&1; docker volume rm $P-daten-a $P-config-a >/dev/null
-docker stop -t 2 $P-node-b >/dev/null
+docker stop -t 2 $P-node-b >/dev/null; docker exec $P-geraet sh -c "echo '$IP4 node.example.com' >>/etc/hosts"
 platte b gast snapshots >"$T/liste1" 2>&1; ID=$(platte b gast snapshots --host Laptop --latest 1 --json 2>/dev/null | feld '.[0].id')
 platte b gast restore "$ID" --target /t/neu >"$T/aus1" 2>&1
 ( cd "$T/neu/quelle" && find . -type f | sort | xargs sha256sum ) >"$T/ist"

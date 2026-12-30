@@ -16,7 +16,7 @@ Was sich hier nicht automatisch prüfen lässt. Bitte Ergebnis und Datum eintrag
 Verändert den Host: legt die Schnittstelle `bb0` und die Tabelle `inet bruderbackup` an.
 
 1. Vorher sichern: `sudo nft list ruleset > vorher.txt`
-2. `.env` ausfüllen, `docker compose up -d --build`
+2. `.env` ausfüllen, `docker compose -f compose.yaml -f compose.dev.yaml up -d --build` (nach dem ersten Release genügt `install.sh`)
 3. `docker compose ps` zeigt beide Container als `healthy`.
 4. `sudo nft list ruleset > nachher.txt; diff vorher.txt nachher.txt`: Außer Zählerständen kommt nur die Tabelle `inet bruderbackup` hinzu.
 5. `docker compose exec node node diagnose`: Bei der eigenen Adresse darf keine Warnung zu Privacy-Adressen stehen.
@@ -38,3 +38,45 @@ Verändert den Host: legt die Schnittstelle `bb0` und die Tabelle `inet bruderba
 
 ### M5 – Zwangstrennung
 Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tunnel wieder.
+
+## Phase 2 bis 5
+
+| Nr. | Was | Automatisch geprüft ist bereits | Ergebnis |
+|---|---|---|---|
+| M6 | Windows 10 und 11 | Installation, Dienst, Update, Entfernen unter Wine | offen |
+| M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen | offen |
+| M8 | Android mit ResticDroid | normales `restic` mit den angezeigten Zugangsdaten | offen |
+| M9 | Linux-Paket mit systemd | Installation in Debian 13 ohne laufendes systemd | offen |
+| M10 | Installation auf frischem Debian 13 und auf dem Raspberry Pi | `install.sh` mit nachgebautem Docker | offen |
+| M11 | Dauer und Speicherbedarf auf dem Raspberry Pi 4 | – | offen |
+| M12 | Notfallblatt drucken und QR-Code der Einladung fotografieren | Anzeige im Browser | offen |
+| M13 | Stromausfall | Abbruch der Weiterleitung an beliebiger Stelle | offen |
+
+### M6 – Windows
+1. `bruderbackup-agent-setup.exe` ausführen. Die Warnung von SmartScreen ist erwartet.
+2. „Jetzt einrichten?“ mit Ja beantworten. Der Browser öffnet die Oberfläche. Läuft er **ohne** Administratorrechte? (Task-Manager > Details > Spalte „Erhöht“)
+3. Koppeln, Notfallblatt drucken, Ordner „Dokumente“ sichern. Dabei eine Word-Datei geöffnet lassen. Sie muss in der Sicherung sein (VSS).
+4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt.
+5. Als normaler Benutzer `C:\ProgramData\BruderBackup` öffnen: Der Zugriff muss verweigert werden.
+6. Eine Datei in einen leeren Ordner wiederherstellen und vergleichen.
+7. Installationsprogramm erneut ausführen: Einstellungen bleiben, Dienst läuft.
+8. Neustart, Ruhezustand: Dienst läuft danach weiter.
+
+### M7 – Proxmox VE
+Nur mit einer unwichtigen VM beginnen.
+1. Paket installieren, koppeln, Plan für eine laufende VM und einen Container anlegen, sichern.
+2. Während der Sicherung in der VM arbeiten: Sie bleibt benutzbar.
+3. Beide unter neuer ID wiederherstellen. Netzwerk der neuen VM vor dem Start trennen, dann starten und Dateien prüfen.
+4. Zweite Sicherung ohne Änderungen: „Neu gespeichert“ muss klein sein.
+
+### M8 – Android
+[Handbuch, Abschnitt Android](HANDBUCH.md#android) Schritt für Schritt ausführen. Stimmen die Bezeichnungen in der App? Danach ein Foto über **Snapshots** wiederherstellen. Bitte Bildschirmfotos für das Handbuch mitschicken, ohne private Inhalte.
+
+### M9 – Linux mit systemd
+`sudo apt install ./bruderbackup-agent_*.deb`, `systemctl status bruderbackup-agent`, Neustart, erneut prüfen, `sudo apt remove bruderbackup-agent`. `/var/lib/bruderbackup-agent` bleibt bestehen.
+
+### M10/M11 – Raspberry Pi
+Schnellstart aus der README. Bis zum Assistenten höchstens drei Befehle. Während einer großen Sicherung `docker stats --no-stream` und die Temperatur in der Übersicht notieren.
+
+### M13 – Stromausfall
+Während einer Sicherung und während der Weiterleitung den Node vom Strom trennen. Nach dem Start: „Alle Prüfsummen jetzt prüfen“ und im Verwaltungsgerät „Repository prüfen“ melden keine Fehler.

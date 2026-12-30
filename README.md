@@ -1,29 +1,62 @@
 # BruderBackup
 
-Zwei Haushalte sichern ihre Geräte und bewahren gegenseitig eine verschlüsselte Kopie auf.
+*[English version](README.en.md)*
 
-> **In Entwicklung. Noch keine Sicherungen möglich.** Fertig ist die Verbindung zwischen zwei Nodes (Phase 1).
+Zwei Haushalte sichern ihre Geräte zu Hause und bewahren gegenseitig eine verschlüsselte Kopie auf. Brennt es bei einem, liegt beim anderen noch alles. Lesen kann der andere nichts davon.
 
-*English: Two households back up their devices and keep an encrypted copy for each other. Work in progress, backups are not possible yet. Full English documentation follows before the first release.*
+> **Vorabversion.** Automatisch getestet mit zwei Nodes in Containern. Auf echtem Raspberry Pi, Windows, Proxmox VE und Android noch nicht erprobt, siehe [Manuelle Tests](docs/MANUELLE-TESTS.md). Bitte noch nicht als einzige Sicherung nutzen.
 
-## Ausprobieren
+![Übersicht mit Geräten, Datenverkehr und Speicherplatz](docs/bilder/uebersicht.png)
+*Beispieldaten*
 
-Voraussetzungen: Raspberry Pi 4/5 (64 Bit) oder Debian 13, Docker, öffentliches IPv6, eine Domain bei IONOS.
+## So funktioniert es
 
-    cp .env.example .env      # ausfüllen
-    docker compose up -d --build
-    docker compose exec node node diagnose
+1. Jedes Gerät verschlüsselt selbst und sichert auf den eigenen Node, einen kleinen Rechner zu Hause.
+2. Der Node überträgt neue Daten durch einen WireGuard-Tunnel zum Node des Bruders.
+3. Das Passwort gibt es nur auf den Geräten und auf dem ausgedruckten Notfallblatt. Kein Node kennt es.
 
-Schlüssel austauschen: Jeder zeigt seinen öffentlichen Schlüssel mit `docker compose exec netz netz schluessel` an. Einer erzeugt mit `docker compose exec netz netz psk` den gemeinsamen Schlüssel. Beide tragen die Werte in `.env` ein und starten neu.
+Gespeichert wird im Format von [restic](https://restic.net). Im Notfall genügen eine der beiden Platten, das Notfallblatt und das normale Programm `restic`. Diese Software ist dafür nicht nötig.
 
-Entfernen: `docker compose stop && docker compose run --rm netz aufraeumen && docker compose down`. Ohne `aufraeumen` bleibt die Firewall-Tabelle `inet bruderbackup` absichtlich bis zum Neustart des Hosts bestehen.
+## Das brauchst du
 
-## Grenzen
+- Je Haushalt einen Raspberry Pi 4/5 (64 Bit) oder einen Rechner mit Debian 13, dazu Docker und eine Festplatte oder SSD mit ext4
+- Öffentliches IPv6 an beiden Anschlüssen; an mindestens einem lässt sich ein UDP-Port freigeben
+- Je Haushalt eine Domain bei IONOS
 
-- Mindestens ein Standort muss per IPv6 von außen erreichbar sein.
-- Eine vorhandene Host-Firewall wird nicht verändert. Sperrt sie den WireGuard-Port, muss er dort freigegeben werden.
-- Umgesetzt ist nur IONOS als DNS-Anbieter.
+## Schnellstart
 
-Mehr: [Architektur](docs/ARCHITEKTUR.md) · [Manuelle Tests](docs/MANUELLE-TESTS.md) · [Sicherheit](SECURITY.md) · [Mitmachen](CONTRIBUTING.md)
+```sh
+curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/bruderbackup-node.tar.gz | tar xz
+sudo bruderbackup/install.sh /mnt/backup
+```
 
-Lizenz: [Apache-2.0](LICENSE). Die Images enthalten eigenständige Programme unter eigenen Lizenzen, darunter acme.sh (GPL-3.0), wireguard-tools, nftables und iproute2 (GPL-2.0).
+Das Skript prüft die Voraussetzungen, startet den Node und zeigt Adresse und Einmalcode an. Alles Weitere erklärt der Assistent im Browser. Ausführlich: [Handbuch](docs/HANDBUCH.md).
+
+| Assistent | Handy, dunkel |
+|---|---|
+| ![Assistent, Schritt Domain](docs/bilder/assistent.png) | ![Übersicht auf dem Handy](docs/bilder/handy.png) |
+
+## Ehrliche Grenzen
+
+- **Ohne Passwort ist alles verloren.** Niemand kann es zurücksetzen.
+- Geräte in einem gemeinsamen Repository können die Daten der anderen Geräte im Haushalt lesen. Wer das nicht will, wählt „Eigenes Repository“.
+- Ein kompromittiertes Verwaltungsgerät kann eine falsche Löschliste signieren. Beide Nodes behalten deshalb vor jedem Aufräumen einen Rückfallstand, üblich sind 14 Tage.
+- Sichern zwei Geräte gleichzeitig dieselben neuen Daten, liegen sie bis zum nächsten Aufräumen doppelt auf der Platte.
+- Proxmox VE: Ohne Proxmox Backup Server wird jede VM bei jeder Sicherung ganz gelesen.
+- Android: Ohne Root fehlen App-interne Daten wie Chatverläufe.
+- Nur IONOS als DNS-Anbieter, nur zwei Standorte, kein macOS-Agent.
+- Die Installationsprogramme sind nicht mit einem Windows-Zertifikat signiert. Windows warnt deshalb beim Start.
+
+## Speicherbedarf des Nodes
+
+Im Integrationstest auf einem amd64-Rechner belegten die Programme beider Container zusammen rund 30 MB, in der Spitze mit Dateicache rund 130 MB. Messwerte vom Raspberry Pi fehlen noch.
+
+## Datenschutz
+
+Keine Telemetrie. Der Node fragt einmal am Tag bei GitHub nach einer neuen Version. Das lässt sich in den Einstellungen abschalten.
+
+## Mehr
+
+[Handbuch](docs/HANDBUCH.md) · [Architektur](docs/ARCHITEKTUR.md) · [Manuelle Tests](docs/MANUELLE-TESTS.md) · [Sicherheit](SECURITY.md) · [Mitmachen](CONTRIBUTING.md) · [Änderungen](CHANGELOG.md)
+
+Lizenz: [Apache-2.0](LICENSE). Images und Pakete enthalten eigenständige Programme unter eigenen Lizenzen, darunter restic und rest-server (BSD-2-Clause), acme.sh (GPL-3.0), wireguard-tools, nftables und iproute2 (GPL-2.0).

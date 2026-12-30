@@ -1,5 +1,6 @@
 version: 2
 updates:
   - { package-ecosystem: gomod, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directories: [/, /test/integration], schedule: { interval: weekly } }
+  - { package-ecosystem: npm, directories: [/web/quelle, /test/integration/browser], schedule: { interval: weekly } }
+  - { package-ecosystem: docker, directories: [/, /test/integration, /pakete/versionen], schedule: { interval: weekly } }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

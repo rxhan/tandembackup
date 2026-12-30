@@ -18,8 +18,10 @@ COPY --from=web /web/agent/dist web/agent/dist
 
 FROM quelle AS bau
 ARG TARGETOS TARGETARCH VERSION=dev
+# Nur Release-Images fragen nach neuen Versionen.
+ARG UPDATE_URL=
 RUN --mount=type=cache,id=bb-gomod,target=/go/pkg/mod --mount=type=cache,id=bb-gobuild,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/...
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X bruderbackup/internal/knoten.UpdateURL=$UPDATE_URL" -o /out/ ./cmd/...
 
 # Nur für Tests und Pakete: das fertige Agent-Programm
 FROM scratch AS agent

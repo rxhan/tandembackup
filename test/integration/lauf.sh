@@ -16,7 +16,7 @@ frei=$(df -Pm "$(docker info -f '{{.DockerRootDir}}')" | awk 'NR==2{print $4}');
 if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
   L=$(mktemp -d "${TMPDIR:-/tmp}/bblogs.XXXXXX"); rc=0; declare -A J
   # Wellen, damit zwei Kerne und 4 GB RAM reichen
-  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche proxmox"; do
+  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche proxmox" "update"; do
     for t in $welle; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
     for t in $welle; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
   done
@@ -32,7 +32,8 @@ case $TEIL in
   platte) G=7 ;;
   oberflaeche) G=8 ;;
   proxmox) G=9 ;;
-  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox]"; exit 2 ;;
+  update) G=10; NODEBILD=bruderbackup-node:alt; NETZBILD=bruderbackup-netz:alt ;; # vorher test/integration/alt.sh
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]"; exit 2 ;;
 esac
 P=bbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/bbtest.XXXXXX"); FEHLER=0
 UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
@@ -83,7 +84,7 @@ start werk --network $P-infra bruderbackup-werkzeug:dev
 HART=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
 for s in a b; do for v in state config sock daten; do docker volume create --label $P $P-$v-$s >/dev/null; done; done
 netz() { # standort iface
-  start netz-$1 "${HART[@]}" --cap-add NET_ADMIN --network container:$P-wirt-$1 -v $P-state-$1:/state -v $P-sock-$1:/run/bb -e BB_LAN_IF=$2 bruderbackup-netz:dev
+  start netz-$1 "${HART[@]}" --cap-add NET_ADMIN --network container:$P-wirt-$1 -v $P-state-$1:/state -v $P-sock-$1:/run/bb -e BB_LAN_IF=$2 ${NETZBILD:-bruderbackup-netz:dev}
 }
 DATEN_a=(-v $P-daten-a:/daten); DATEN_b=(-v $P-daten-b:/daten)
 node() { # standort iface domain
@@ -93,7 +94,7 @@ node() { # standort iface domain
     -e BB_LAN_IF=$2 -e BB_NAME=Haus-$1 -e BB_DOMAIN=$3 -e BB_HOSTNAME=node.$3 -e BB_WG_PORT=$PORT \
     -e BB_DNS_ABSTAND=$ABSTAND -e BB_ALTE_ADRESSE=$UEBERGANG -e "BB_DYNDNS_URL=https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=token-$1" \
     -e BB_IONOS_PREFIX=prefix-$1 -e BB_IONOS_SECRET=secret-$1 \
-    -e BB_ACME_SERVER=https://pebble:14000/dir -e BB_ACME_DNS_WARTEN=1 bruderbackup-node:dev
+    -e BB_ACME_SERVER=https://pebble:14000/dir -e BB_ACME_DNS_WARTEN=1 ${NODEBILD:-bruderbackup-node:dev}
 }
 api() { in_ node-$1 node api "${@:2}"; } # standort methode pfad [json]
 feld() { docker exec -i $P-geraet jq -r "$1"; }
@@ -208,9 +209,10 @@ pruef "alte Adresse ist nach der Übergangszeit gesperrt" sh -c "docker exec $P-
 fi
 fi
 
-case $TEIL in sicherung|schutz|wartung|platte|proxmox) . test/integration/kern.sh ;; esac
+case $TEIL in sicherung|schutz|wartung|platte|proxmox|update) . test/integration/kern.sh ;; esac
 
 echo "== Diagnose, Rechte, Geheimnisse"
+for c in netz node; do echo "     Speicherspitze $c: $(($(in_ $c-a cat /sys/fs/cgroup/memory.peak)/1048576)) MB (mit Dateicache), Programme jetzt: $(in_ $c-a sh -c "cat /proc/[0-9]*/status 2>/dev/null" | awk '/^RssAnon/{s+=$2} END{print int(s/1024)}') MB"; done
 in_ node-a node diagnose >"$T/diag" 2>&1; sed 's/^/     /' "$T/diag"
 pruef "Diagnose ohne Fehler, Portfreigabe als nicht prüfbar" sh -c "! grep '^\[FEHLER' $T/diag && grep -q 'NOCH NICHT PRÜFBAR\] Portfreigabe' $T/diag"
 in_ netz-a nft delete table inet bruderbackup

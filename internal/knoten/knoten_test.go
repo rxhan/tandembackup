@@ -1,9 +1,12 @@
 package knoten
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/tls"
+	"encoding/pem"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -191,4 +194,79 @@ func TestKonfigurationSichern(t *testing.T) {
 		t.Fatal("nicht wiederhergestellt", err)
 	}
 	_ = n.DB.Close()
+}
+
+func TestBenachrichtigung(t *testing.T) {
+	k := neuerKnoten(t)
+	var web string
+	h := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		web = r.Header.Get("Title") + "|" + string(b)
+	}))
+	defer h.Close()
+	// Der Mailserver nutzt das Testzertifikat von httptest, dem dieser Lauf vertraut.
+	zs := httptest.NewTLSServer(http.NotFoundHandler())
+	defer zs.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: zs.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", ca)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	post := make(chan string, 1)
+	go func() { // kleinster Mailserver
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		r, daten, alles := bufio.NewReader(c), false, ""
+		_, _ = io.WriteString(c, "220 test\r\n")
+		for {
+			z, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			alles += z
+			switch {
+			case daten && z == ".\r\n":
+				daten = false
+				post <- alles
+				_, _ = io.WriteString(c, "250 ok\r\n")
+			case daten:
+			case strings.HasPrefix(z, "EHLO"):
+				_, _ = io.WriteString(c, "250-test\r\n250 STARTTLS\r\n")
+			case strings.HasPrefix(z, "STARTTLS"):
+				_, _ = io.WriteString(c, "220 los\r\n")
+				c = tls.Server(c, zs.TLS)
+				r = bufio.NewReader(c)
+			case strings.HasPrefix(z, "DATA"):
+				daten = true
+				_, _ = io.WriteString(c, "354 los\r\n")
+			case strings.HasPrefix(z, "QUIT"):
+				_, _ = io.WriteString(c, "221 tschuess\r\n")
+				return
+			default:
+				_, _ = io.WriteString(c, "250 ok\r\n")
+			}
+		}
+	}()
+	if f, err := k.Aendern(t.Context(), func(e *config.Einstellungen) {
+		e.Name, e.WebhookURL, e.SMTPServer, e.MailVon, e.MailAn = "Haus A", h.URL, l.Addr().String(), "a@example.com", "b@example.com"
+	}); err != nil || len(f) > 0 {
+		t.Fatal(f, err)
+	}
+	if err := k.benachrichtigung("warnung", "Text mit Ümlaut"); err != nil {
+		t.Fatal(err)
+	}
+	if web != "BruderBackup Haus A: Warnung|Text mit Ümlaut" {
+		t.Fatal("Webhook:", web)
+	}
+	if m := <-post; !strings.Contains(m, "RCPT TO:<b@example.com>") || !strings.Contains(m, "Subject:") {
+		t.Fatal("Mail:", m)
+	}
 }

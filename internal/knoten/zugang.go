@@ -311,6 +311,7 @@ func (k *Knoten) GastAPI() http.Handler {
 			fehler(w, http.StatusForbidden, "nicht erlaubt")
 			return
 		}
+		k.gastEintragen(r.Context(), id)
 		if r.Method == http.MethodPost {
 			if err := k.gastAnnehmen(r.Context(), id, rest, r.ContentLength); err != nil {
 				k.ereignis("warnung", "kontingent", err.Error())
@@ -323,6 +324,23 @@ func (k *Knoten) GastAPI() http.Handler {
 		k.zaehler.TunnelRaus.Add(raus)
 	}))
 	return m
+}
+
+// gastEintragen nimmt einen Ordner auf, der per USB-Platte hierher kam, damit
+// er zum Kontingent zählt.
+func (k *Knoten) gastEintragen(ctx context.Context, id string) {
+	if !lager.GueltigeID(id) {
+		return
+	}
+	if _, err := k.DB.Repo(ctx, db.Gast, id); err == nil {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(k.L.Repo(db.Gast, id), "config")); err != nil {
+		return
+	}
+	if _, err := k.DB.ExecContext(ctx, "INSERT OR IGNORE INTO repos(id,art,name) VALUES(?,?,?)", id, db.Gast, "Kopie des Bruders"); err == nil {
+		k.nachmessen(db.Gast, id)
+	}
 }
 
 func (k *Knoten) gastBelegt(ctx context.Context) (n int64) {

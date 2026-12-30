@@ -1,5 +1,7 @@
 # BruderBackup
 
+Repository auf GitHub: `rxhan/tandembackup` (noch nicht angelegt, Push nur nach Freigabe).
+
 Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 
 ## Regeln
@@ -22,8 +24,11 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
     go vet ./... && go test ./...
     docker build --target netz -t bruderbackup-netz:dev . && docker build --target node -t bruderbackup-node:dev . && docker build --target agent -t bruderbackup-agent:dev .
     for t in fakes werkzeug geraet browser; do docker build -f test/integration/Dockerfile --target $t -t bruderbackup-$t:dev .; done
-    bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche]   # ohne Angabe: alle, rund 9 min
+    bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]   # ohne Angabe: alle, rund 12 min
     BILDER=<ordner> bash test/integration/lauf.sh oberflaeche   # legt Bildschirmfotos ab
+    test/integration/alt.sh <Tag oder Commit>   # Images der Vorversion für die Gruppe update
+    docker build --target pakete --build-arg VERSION=0.1.0 -o ausgabe . && test/pakete.sh ausgabe && test/windows-wine.sh ausgabe
+    test/install.sh; test/versionen.sh
 
 ## Oberfläche
 - `web/quelle`: `node.tsx` (Node), `agent.tsx` (lokal am Gerät), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist` und `web/agent/dist`.

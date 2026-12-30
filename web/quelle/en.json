@@ -148,7 +148,6 @@
  "Kopieren": "Copy",
  "In ResticDroid unter „Repositories“ ein neues Repository vom Typ Rest anlegen und die Angaben oben eintragen.": "In ResticDroid, under \"Repositories\", create a new repository of type Rest and enter the details above.",
  "Als Repository-Passwort ein neues, langes Passwort wählen und aufschreiben. Ohne dieses Passwort sind die Daten endgültig verloren.": "Choose a new, long password as repository password and write it down. Without this password the data is lost for good.",
- "Unter „Folders“ die Ordner wählen, den Zeitplan einstellen und Sicherungen nur im WLAN erlauben.": "Under \"Folders\" choose the folders, set the schedule and allow backups only on Wi-Fi.",
  "Das automatische Löschen alter Sicherungen in der App abschalten. Der Node lehnt es ab, und die App würde Fehler melden.": "Turn off automatic deletion of old backups in the app. The node refuses it, and the app would report errors.",
  "Einrichtung fortsetzen": "Continue setup",
  "Version {0} ist verfügbar. Aktualisieren: docker compose pull && docker compose up -d": "Version {0} is available. To update: docker compose pull && docker compose up -d",
@@ -652,5 +651,6 @@
  "Beim Bruder ist kein Platz mehr: {0}": "No space left at your brother's: {0}",
  "Unbekannter Fehler. Details zeigt der Agent auf dem Gerät.": "Unknown error. The agent on the device shows details.",
  "Es ist noch keine Update-URL für DynDNS eingetragen": "No DynDNS update URL entered yet",
- "Die Update-URL für DynDNS ist ungültig": "The DynDNS update URL is invalid"
+ "Die Update-URL für DynDNS ist ungültig": "The DynDNS update URL is invalid",
+ "Unter „Profiles“ ein Profil anlegen, zum Beispiel für Fotos, dieses Repository auswählen, den Zeitplan einstellen und Sicherungen nur im WLAN erlauben.": "Under \"Profiles\" create a profile, for example for photos, choose this repository, set the schedule and allow backups only on Wi-Fi."
 }
