@@ -5,9 +5,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 ### Neu
 - Verbindung zwischen zwei Nodes: WireGuard über IPv6, eigene nftables-Tabelle, Prüfung der Absenderadresse.
-- DynDNS und Wildcard-Zertifikate über die IONOS-API, nur mit dem API-Key.
+- DynDNS und Zertifikate über die IONOS-API, nur mit dem API-Key. Ein Zertifikat gilt immer nur für die genaue Adresse der Weboberfläche.
 - Alle Angaben des Assistenten lassen sich später unter „Einstellungen“ ändern.
-- Die Weboberfläche kann eine eigene Adresse haben, getrennt von der des Tunnels. Das Zertifikat gilt für beide.
+- Die Weboberfläche kann eine eigene Adresse haben, getrennt von der des Tunnels.
 - Diagnosebefehl `node diagnose`.
 - Sicherung mit restic auf den eigenen Node, geprüfte Weiterleitung zum Partner, Wartungsfenster mit signierter Löschliste und Rückfallstand.
 - Weboberfläche auf Deutsch und Englisch mit Assistent, Übersicht, Verlauf und Einstellungen.

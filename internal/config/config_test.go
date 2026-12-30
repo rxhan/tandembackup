@@ -30,7 +30,7 @@ func TestEingaben(t *testing.T) {
 		ok         bool
 	}{
 		{"name", `"Haus Süd"`, true}, {"name", `"<script>"`, false},
-		{"domain", `"example"`, false}, {"hostname", `"node"`, false}, {"hostname", `"a.b.example.com"`, false}, {"hostname", `"-x.example.com"`, false},
+		{"domain", `"example"`, false}, {"hostname", `"node"`, false}, {"hostname", `"a.b.example.com"`, true}, {"hostname", `"node.example.net"`, false}, {"hostname", `"-x.example.com"`, false},
 		{"peer_hostname", `"node.example.com"`, false}, {"peer_hostname", `""`, true}, {"peer_hostname", `"x y.example.org"`, false},
 		{"wg_port", `80`, false}, {"wg_port", `70000`, false}, {"wg_port", `50000`, true}, {"peer_port", `1`, false},
 		{"wg_mtu", `1500`, false}, {"wg_mtu", `1280`, true},

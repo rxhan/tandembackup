@@ -94,7 +94,7 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		}
 		l, err := net.DefaultResolver.LookupNetIP(ctx, "ip", neu.WebHost)
 		if err != nil {
-			return offen("Der Name wird noch nicht gefunden. Lege ihn in deinem Router oder DNS-Server an, er muss auf diesen Node zeigen.")
+			return offen("Dieser Node findet den Namen nicht. Das ist in Ordnung, wenn nur dein interner DNS-Server ihn kennt und deine Geräte diesen nutzen.")
 		}
 		for _, a := range l {
 			if eigeneAdresse(a.Unmap()) {

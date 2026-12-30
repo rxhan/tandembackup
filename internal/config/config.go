@@ -195,8 +195,8 @@ func (e Einstellungen) Pruefen() map[string]string {
 	host("web_hostname", e.WebHost)
 	host("peer_hostname", e.PeerHost)
 	if f["domain"] == "" && f["hostname"] == "" && e.Hostname != "" {
-		if _, rest, _ := strings.Cut(e.Hostname, "."); rest != e.Domain {
-			f["hostname"] = "Der Name muss genau eine Ebene unter deiner Domain liegen, z. B. node.example.com bei example.com. Sonst passt das Zertifikat nicht."
+		if !strings.HasSuffix(e.Hostname, "."+e.Domain) {
+			f["hostname"] = "Der Name muss unter deiner Domain liegen, z. B. node.example.com bei example.com."
 		}
 	}
 	if e.PeerHost != "" && e.PeerHost == e.Hostname {

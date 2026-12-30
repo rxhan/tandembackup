@@ -229,7 +229,7 @@ if [ $TEIL = platte ]; then
 echo "== Kontingent, volle und fehlende Platte (Kriterium 10)"
 api b PATCH /api/einstellungen '{"gast_limit_gb":0}' >/dev/null
 in_ geraet sh -c 'head -c 5m /dev/urandom >/quelle/mehr'; lauf_auf geraet sicherung >/dev/null || bad "Sicherung trotz Kontingent"
-melden() { api $1 GET /api/ereignisse | grep -q "$2"; }
+melden() { api $1 GET /api/ereignisse | grep "$2" >/dev/null; } # nicht -q: Mit pipefail zählt der Abbruch der Pipe als Fehler
 pruef "Kontingent erschöpft: Meldung auf der eigenen Seite" warte 20 melden a "Beim Partner ist kein Platz mehr"
 pruef "Kontingent erschöpft: Meldung beim Partner" melden b "Kontingent des Partners ist erschöpft"
 pruef "vorhandene Kopie bleibt intakt" platte b gast check
