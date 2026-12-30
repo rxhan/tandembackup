@@ -160,7 +160,7 @@ func pruefe() error {
 	if _, err := c.AusUmgebung(); err != nil {
 		return err
 	}
-	z := &zertifikat.Verwalter{Ordner: ordner + "/tls", Domain: c.Domain}
+	z := &zertifikat.Verwalter{Ordner: ordner + "/tls", Domain: c.Domain, WebName: c.WebHost}
 	schlecht := 0
 	for _, b := range diagnose.Lauf(context.Background(), c, lager.Lager{Wurzel: speicher}, z) {
 		fmt.Printf("[%s] %s: %s\n", b.Stufe, b.Name, b.Text)

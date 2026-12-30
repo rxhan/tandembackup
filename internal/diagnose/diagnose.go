@@ -173,7 +173,9 @@ func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *
 	}
 	add("Portfreigabe", Offen, "Ob der UDP-Port von außen erreichbar ist, zeigt nur ein Verbindungsaufbau durch den Partner. Es genügt, wenn einer von beiden erreichbar ist.")
 
-	if blatt, err := z.Laden(); err != nil {
+	if blatt, err := z.Laden(); errors.Is(err, zertifikat.ErrName) {
+		add("Zertifikat", Warnung, err.Error()+".")
+	} else if err != nil {
 		add("Zertifikat", Warnung, "Noch keines vorhanden. Bis dahin warnt der Browser. Nach einem Fehlversuch steht die Ursache in "+z.Ordner+"/acme-ausgabe.txt.")
 	} else if Ueberfaellig(blatt.NotBefore, blatt.NotAfter, time.Now()) {
 		add("Zertifikat", Fehler, "läuft am "+blatt.NotAfter.Format("02.01.2006")+" ab, die Erneuerung scheitert offenbar. Ursache: "+z.Ordner+"/acme-ausgabe.txt")

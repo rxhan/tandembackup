@@ -111,7 +111,7 @@ func (k *Knoten) AdminAPI() http.Handler {
 			return nil, err
 		}
 		_, err = k.DB.Exec("UPDATE geraete SET eingerichtet=1 WHERE id=?", z.ID)
-		adr := fmt.Sprintf("https://%s:%d/r/%s/", k.E().Hostname, k.WebPort, z.Repo)
+		adr := fmt.Sprintf("https://%s:%d/r/%s/", k.E().WebName(), k.WebPort, z.Repo)
 		return map[string]string{"adresse": adr, "nutzer": z.ID, "passwort": z.Token}, err
 	})
 	auf("PATCH /api/geraete/{id}", func(r *http.Request) (any, error) {
@@ -352,7 +352,7 @@ func (k *Knoten) Uebersicht(ctx context.Context) (any, error) {
 		peerSeit = seit.Unix()
 	}
 	s := map[string]any{
-		"zeit": time.Now().Unix(), "version": k.Version, "neue_version": k.neueVersion(ctx), "name": e.Name, "hostname": e.Hostname, "web_port": k.WebPort,
+		"zeit": time.Now().Unix(), "version": k.Version, "neue_version": k.neueVersion(ctx), "name": e.Name, "hostname": e.Hostname, "web_hostname": e.WebName(), "web_port": k.WebPort,
 		"assistent_fertig": e.AssistentFertig, "gekoppelt": e.Gekoppelt(), "warn_stunden": e.WarnStunden,
 		"geraete": g, "repos": rs, "weiterleitung": lauf, "speicher": platz, "letzte_pruefung": k.zahlWert("letzte_pruefung"),
 		"partner": map[string]any{"name": e.PeerName, "hostname": e.PeerHost, "zuletzt": peerSeit, "version": peer.Version, "limit": peer.Limit, "belegt": peer.Belegt,
@@ -621,7 +621,7 @@ func (k *Knoten) Web(oberflaeche http.Handler) http.Handler {
 
 func (k *Knoten) hostErlaubt(r *http.Request) bool {
 	h := (&url.URL{Host: r.Host}).Hostname()
-	if n := k.E().Hostname; n == "" || strings.EqualFold(h, n) || h == "localhost" {
+	if e := k.E(); e.WebName() == "" || strings.EqualFold(h, e.Hostname) || strings.EqualFold(h, e.WebName()) || h == "localhost" {
 		return true
 	}
 	return strings.Trim(h, "0123456789.") == "" || strings.Contains(h, ":")

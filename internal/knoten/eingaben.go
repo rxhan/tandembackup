@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"tandembackup/internal/adresse"
 	"tandembackup/internal/dnsprov"
 	"tandembackup/internal/netzapi"
+	"tandembackup/internal/zertifikat"
 )
 
 // Ergebnis einer echten Funktionsprüfung im Assistenten.
@@ -51,6 +54,9 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		if neu.Domain != "" && !slices.Contains(z, neu.Domain) {
 			return schlecht("Der API-Key ist gültig, aber die Domain " + neu.Domain + " gehört nicht zu diesem IONOS-Konto. Bitte Schreibweise prüfen.")
 		}
+		if n := neu.WebHost; n != "" && !slices.ContainsFunc(z, func(x string) bool { return n == x || strings.HasSuffix(n, "."+x) }) {
+			return schlecht("Die Adresse der Weboberfläche " + n + " liegt in keiner Domain dieses IONOS-Kontos. Dafür lässt sich kein Zertifikat ausstellen.")
+		}
 		return ok(fmt.Sprintf("Der API-Key ist gültig. Er gilt für %d Domain(s) dieses Kontos; bewahre ihn entsprechend sorgfältig auf.", len(z)))
 	case "dyndns":
 		if neu.Hostname == "" || neu.IonosSecret == "" {
@@ -82,6 +88,20 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 			return offen("Der DNS-Eintrag ist noch nicht da. Der Node legt ihn selbst an, das dauert wenige Minuten.")
 		}
 		return offen(fmt.Sprintf("Der DNS-Eintrag zeigt noch auf %v statt auf %s. Bitte in wenigen Minuten erneut prüfen.", l, a))
+	case "web":
+		if neu.WebHost == "" {
+			return offen("Keine eigene Adresse eingetragen. Die Weboberfläche nutzt die Adresse des Nodes.")
+		}
+		l, err := net.DefaultResolver.LookupNetIP(ctx, "ip", neu.WebHost)
+		if err != nil {
+			return offen("Der Name wird noch nicht gefunden. Lege ihn in deinem Router oder DNS-Server an, er muss auf diesen Node zeigen.")
+		}
+		for _, a := range l {
+			if eigeneAdresse(a.Unmap()) {
+				return ok(fmt.Sprintf("Der Name zeigt auf diesen Node (%s).", a.Unmap()))
+			}
+		}
+		return offen(fmt.Sprintf("Der Name zeigt auf %s, nicht auf diesen Node. Das ist nur richtig, wenn dort ein Reverse Proxy steht.", l[0].Unmap()))
 	case "partner_dns":
 		if neu.PeerHost == "" {
 			return offen("Noch nicht gekoppelt.")
@@ -141,11 +161,14 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 	case "zertifikat":
 		b, err := k.Zert.Laden()
 		if err != nil {
+			if errors.Is(err, zertifikat.ErrName) {
+				return offen(err.Error() + ".")
+			}
 			return offen("Noch kein Zertifikat vorhanden. Das Ausstellen dauert nach dem Eintragen des API-Keys einige Minuten.")
 		}
 		return ok("Zertifikat gültig bis " + b.NotAfter.Format("02.01.2006") + ", ausgestellt von " + b.Issuer.CommonName + ".")
 	case "benachrichtigung":
-		if neu.WebhookURL == "" && neu.SMTPServer == "" {
+		if neu.GotifyURL == "" && neu.SMTPServer == "" {
 			return offen("Noch kein Empfänger eingetragen.")
 		}
 		p := &Knoten{e: neu}
@@ -155,6 +178,14 @@ func (k *Knoten) eingabePruefen(r *http.Request) (any, error) {
 		return ok("Testnachricht gesendet. Bitte prüfen, ob sie angekommen ist.")
 	}
 	return nil, errors.New("unbekannte Prüfung")
+}
+
+func eigeneAdresse(a netip.Addr) bool {
+	l, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(l, func(x net.Addr) bool {
+		p, err := netip.ParsePrefix(x.String())
+		return err == nil && p.Addr() == a
+	})
 }
 
 func portFrei(p int) error {

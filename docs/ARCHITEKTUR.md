@@ -193,6 +193,7 @@ Ausführen: `test/integration/lauf.sh`. Zwei Standorte mit den echten Images, da
 - **DynDNS:** Der Node setzt seinen AAAA-Eintrag direkt über die DNS-API (`/dns/v1/zones/{zone}/records`) mit dem API-Key, der auch für die Zertifikate nötig ist **[Quelle]**. Er ändert nur AAAA-Einträge des eigenen Namens und löscht dort überzählige, weil der Partner genau eine Adresse erwartet. Die frühere Update-URL ist entfallen: Sie war ein zweites Geheimnis ohne Gewinn, da der Key ohnehin auf dem Node liegt.
 - **API-Key:** Beim Anlegen wird nur ein Name abgefragt, eine Einschränkung auf Domains habe ich nicht gefunden. Wir gehen daher von Vollzugriff aus. Limit: 1200 Anfragen je Stunde und Key **[Quelle]**.
 - **Zertifikate:** Let's Encrypt verkürzt die Laufzeit am 10.02.2027 auf 64 und am 16.02.2028 auf 45 Tage **[Quelle]**. Erneuert wird nach etwa zwei Dritteln der Laufzeit, nicht nach festen 60 Tagen.
+- **Eigene Adresse der Weboberfläche:** Tunnel und DynDNS nutzen `hostname`, Browser und Geräte `web_hostname` (leer = `hostname`). Liegt der Name nicht genau eine Ebene unter der Domain, kommt er zusätzlich ins Zertifikat. Den DNS-Eintrag dafür setzt der Node nicht, weil er auf eine private Adresse oder einen Reverse Proxy zeigt.
 - **Docker:** Debian 13 liefert Docker 26.1.5. Der nftables-Modus von Docker gilt noch als experimentell **[Quelle]** und wird nicht vorausgesetzt.
 
 ### Namen im Heimnetz

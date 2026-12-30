@@ -7,11 +7,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Verbindung zwischen zwei Nodes: WireGuard über IPv6, eigene nftables-Tabelle, Prüfung der Absenderadresse.
 - DynDNS und Wildcard-Zertifikate über die IONOS-API, nur mit dem API-Key.
 - Alle Angaben des Assistenten lassen sich später unter „Einstellungen“ ändern.
+- Die Weboberfläche kann eine eigene Adresse haben, getrennt von der des Tunnels. Das Zertifikat gilt für beide.
 - Diagnosebefehl `node diagnose`.
 - Sicherung mit restic auf den eigenen Node, geprüfte Weiterleitung zum Partner, Wartungsfenster mit signierter Löschliste und Rückfallstand.
 - Weboberfläche auf Deutsch und Englisch mit Assistent, Übersicht, Verlauf und Einstellungen.
 - Agent für Linux (deb), Windows (Installationsprogramm) und Proxmox VE mit eigener Oberfläche und Notfallblatt.
 - Zugang für Android-Handys mit ResticDroid.
-- Benachrichtigungen per E-Mail und ntfy/Webhook, zweiter Faktor, verschlüsselte Sicherung der Konfiguration.
+- Benachrichtigungen per E-Mail und Gotify, zweiter Faktor, verschlüsselte Sicherung der Konfiguration.
 - `install.sh` prüft die Voraussetzungen und startet den Node.
 - Architektur und Prototyp der Weiterleitung ohne Schlüssel.

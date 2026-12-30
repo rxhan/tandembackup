@@ -283,7 +283,9 @@ SA=$(n a eigene)
 echo "     vorher: $(n a eigene) Snapshots, $(mb a eigene) MB; Partner $(n b gast), $(mb b gast) MB"
 pruef "Wartung durch das Verwaltungsgerät" lauf_auf geraet wartung
 pruef "alter Snapshot weg, Platz frei" [ "$(n a eigene)" = $((SA-1)) -a "$(mb a eigene)" -lt 40 ]
-pruef "Rückfallstand hält den alten Stand" [ "$(docker run --rm --label $P -v $P-daten-a:/d:ro tandembackup-werkzeug:dev sh -c "ls /d/rueckfall/eigene-$REPO/*/snapshots | wc -l")" = $SA ]
+# Der Node stößt die erste Wartung auch selbst an. Dann gibt es zwei Rückfallstände, einer muss vollständig sein.
+staende() { docker run --rm --label $P -v $P-daten-a:/d:ro tandembackup-werkzeug:dev sh -c "for d in /d/rueckfall/eigene-$REPO/*/; do ls \$d/snapshots | wc -l; done"; }
+staende >"$T/staende"; pruef "Rückfallstand hält den alten Stand" grep -qx "$SA" "$T/staende"
 sleep 3; pruef "beim Partner ohne bestätigten Schlüssel nichts gelöscht" [ "$(n b gast)" = $SA ]
 C=$(status a '.repos[0].code'); pruef "beide Seiten zeigen denselben Schlüssel-Prüfcode" [ -n "$C" -a "$C" = "$(status b '.partner.repos[0].code')" ]
 api b POST /api/partner/schluessel/$REPO "{\"text\":\"$C\"}" >/dev/null; sleep 6; api a POST /api/jetzt/weiterleiten >/dev/null; sleep 3

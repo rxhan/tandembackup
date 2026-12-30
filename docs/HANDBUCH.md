@@ -24,6 +24,10 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 
 **Danach öffnest du den Node über seinen Namen**, zum Beispiel `https://node.example.com:8443`. Findet der Browser ihn nicht: In der FRITZ!Box unter Heimnetz > Netzwerk > Netzwerkeinstellungen den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen.
 
+**Eigene Adresse der Weboberfläche.** Soll sie anders heißen als der Node, trägst du unter „IONOS und Domain“ einen zweiten Namen ein, zum Beispiel `backup.example.com`. Er muss in einer Domain deines IONOS-Kontos liegen, dann holt der Node das Zertifikat auch dafür. Den DNS-Eintrag legst du selbst an, am besten in deinem Router oder DNS-Server auf die Heimnetz-Adresse. Die Oberfläche bleibt nur aus dem Heimnetz erreichbar. Unter dem Namen des Nodes funktioniert sie weiterhin.
+
+**Gotify.** Unter „Einstellungen“ > „Benachrichtigungen“ die Adresse deines Gotify-Servers und den Token einer dort angelegten App eintragen, dann „Testnachricht senden“. Der Server braucht `https://` mit gültigem Zertifikat und eine öffentliche Adresse; Ziele im Heimnetz sind gesperrt.
+
 **Später ändern.** Alle Angaben des Assistenten stehen auch unter „Einstellungen“. Neue Adresse oder neuer UDP-Port: Dein Tandempartner trägt sie bei sich unter Einstellungen > Partner nach, und auf deinen Geräten änderst du die Adresse im Agent auf der Startseite. Ein alter DNS-Eintrag bleibt bei IONOS stehen und lässt sich dort löschen.
 
 **Verwaltungsgerät.** Unter „Geräte“ ein Gerät bestimmen, das oft läuft und gut geschützt ist. Es räumt auf, prüft und testet monatlich die Kopie beim Partner. Der Partner muss den Prüfcode dieses Geräts einmal bestätigen.

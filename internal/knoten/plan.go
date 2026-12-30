@@ -7,12 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/smtp"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"tandembackup/internal/db"
@@ -152,7 +156,7 @@ func dauer(s int64) string {
 	return fmt.Sprintf("%d Tagen", s/tag)
 }
 
-// benachrichtigen sendet per Webhook (passt zu ntfy) und E-Mail.
+// benachrichtigen sendet per Gotify und E-Mail.
 func (k *Knoten) benachrichtigen(stufe, text string) {
 	if err := k.benachrichtigung(stufe, text); err != nil {
 		slog.Warn("Benachrichtigung nicht zugestellt", "fehler", err)
@@ -163,23 +167,9 @@ func (k *Knoten) benachrichtigung(stufe, text string) error {
 	e := k.E()
 	var alle error
 	titel := "TandemBackup " + e.Name + ": " + map[string]string{"warnung": "Warnung", "fehler": "Fehler", "info": "Hinweis"}[stufe]
-	if e.WebhookURL != "" {
-		ctx, ab := context.WithTimeout(context.Background(), 20*time.Second)
-		defer ab()
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.WebhookURL, strings.NewReader(text))
-		if err == nil {
-			req.Header.Set("Title", titel)
-			req.Header.Set("Priority", map[string]string{"fehler": "high"}[stufe])
-			var r *http.Response
-			if r, err = http.DefaultClient.Do(req); err == nil {
-				_ = r.Body.Close()
-				if r.StatusCode >= 300 {
-					err = fmt.Errorf("HTTP %d", r.StatusCode)
-				}
-			}
-		}
-		if err != nil {
-			alle = errors.New("Der Webhook ist nicht erreichbar oder lehnt ab") // ohne URL, sie kann geheim sein
+	if e.GotifyURL != "" {
+		if err := sendeGotify(e.GotifyURL, e.GotifyToken, titel, text, map[string]int{"fehler": 8, "warnung": 5, "info": 2}[stufe]); err != nil {
+			alle = err
 		}
 	}
 	if e.SMTPServer != "" {
@@ -188,6 +178,69 @@ func (k *Knoten) benachrichtigung(stufe, text string) error {
 		}
 	}
 	return alle
+}
+
+var (
+	errNichtOeffentlich = errors.New("Der Gotify-Server hat keine öffentliche Adresse. Ziele im Heimnetz sind gesperrt")
+	// Nicht öffentlich vergeben, von netip aber nicht als privat erkannt.
+	gesperrteNetze = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
+		netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("2002::/16")}
+	gotifyErlaubt = oeffentlich // im Test ersetzt
+)
+
+func oeffentlich(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsGlobalUnicast() && !a.IsPrivate() && !slices.ContainsFunc(gesperrteNetze, func(n netip.Prefix) bool { return n.Contains(a) })
+}
+
+// nurOeffentlich prüft die Adresse, zu der wirklich verbunden wird. So hilft
+// es auch nicht, einen DNS-Namen auf das Heimnetz zeigen zu lassen.
+func nurOeffentlich(_, ziel string, _ syscall.RawConn) error {
+	a, err := netip.ParseAddrPort(ziel)
+	if err != nil || !gotifyErlaubt(a.Addr()) {
+		return errNichtOeffentlich
+	}
+	return nil
+}
+
+// sendeGotify legt eine Nachricht an. Fehler enthalten weder Token noch Adresse.
+func sendeGotify(server, token, titel, text string, prioritaet int) error {
+	b, err := json.Marshal(map[string]any{"title": titel, "message": text, "priority": prioritaet})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(server, "/")+"/message", bytes.NewReader(b))
+	if err != nil {
+		return errors.New("Die Adresse des Gotify-Servers ist ungültig")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Gotify-Key", token)
+	// Einer Umleitung nicht folgen: Sie bekäme sonst den Token.
+	tr := &http.Transport{DialContext: (&net.Dialer{Timeout: 15 * time.Second, Control: nurOeffentlich}).DialContext,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, DisableKeepAlives: true}
+	c := &http.Client{Timeout: 20 * time.Second, Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, err := c.Do(req)
+	if errors.Is(err, errNichtOeffentlich) {
+		return errNichtOeffentlich
+	}
+	if err != nil {
+		return errors.New("Der Gotify-Server ist nicht erreichbar")
+	}
+	defer r.Body.Close()
+	var an struct {
+		ID int64 `json:"id"`
+	}
+	switch s := r.StatusCode; {
+	case s == http.StatusUnauthorized || s == http.StatusForbidden:
+		return errors.New("Gotify lehnt den App-Token ab. Bitte in Gotify unter „Apps“ neu kopieren")
+	case s >= 300 && s < 400:
+		return errors.New("Der Gotify-Server leitet weiter. Bitte die endgültige Adresse eintragen")
+	case s != http.StatusOK:
+		return fmt.Errorf("Gotify nimmt die Nachricht nicht an (HTTP %d). Bitte die Adresse prüfen", s)
+	case json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&an) != nil || an.ID == 0:
+		return errors.New("Unter dieser Adresse antwortet kein Gotify-Server")
+	}
+	return nil
 }
 
 func sendeMail(server, nutzer, passwort, von, an, titel, text string) error {

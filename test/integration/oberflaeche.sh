@@ -31,9 +31,13 @@ sagt "Port belegt" wgport '{"wg_port":45999}' 'schon belegt'
 sagt "Port frei" wgport '{"wg_port":45998}' 'zeigt erst die Verbindung'
 sagt "Tunnel steht" tunnel '{}' '"stufe":"ok"'
 sagt "Speicher gemessen" speicher '{}' 'GB frei'
-sagt "Webhook nicht erreichbar" benachrichtigung '{"webhook_url":"http://127.0.0.1:9/geheim"}' 'nicht erreichbar'
-pruef "Fehlertext verrät die Webhook-Adresse nicht" nicht grep -q geheim "$T/frage"
-sagt "Webhook erreichbar" benachrichtigung "{\"webhook_url\":\"http://172.31.$((240+G)).2:8000/liste\"}" '"stufe":"ok"'
+GO="172.31.$((240+G)).2"
+sagt "Gotify nicht erreichbar" benachrichtigung '{"gotify_url":"https://[2001:db8:ffff::9]:9","gotify_token":"geheim"}' 'nicht erreichbar'
+pruef "Fehlertext verrät den Token nicht" nicht grep -q geheim "$T/frage"
+sagt "Gotify: ohne Verschlüsselung abgelehnt" benachrichtigung '{"gotify_url":"http://gotify.example.com","gotify_token":"app-token"}' 'Gotify-Servers mit https'
+sagt "Gotify: Ziel im Heimnetz gesperrt" benachrichtigung "{\"gotify_url\":\"https://$GO\",\"gotify_token\":\"app-token\"}" 'keine öffentliche Adresse'
+sagt "Weboberfläche: Name in fremder Domain" apikey '{"web_hostname":"web.example.net"}' 'in keiner Domain dieses IONOS-Kontos'
+sagt "Weboberfläche: Name unbekannt" web '{"web_hostname":"web.innen.example.com"}' 'noch nicht gefunden'
 sagt "Mailserver nicht erreichbar" benachrichtigung '{"smtp_server":"127.0.0.1:9","mail_von":"a@example.com","mail_an":"b@example.com"}' '"stufe":"fehler"'
 docker pause $P-fakes >/dev/null
 frage apikey '{}' >"$T/f1" & x=$!; api a POST /api/pruefen/dyndns '{}' >"$T/f2" & y=$!; api a POST /api/pruefen/aaaa '{}' >"$T/f3" & z=$!; api a POST /api/pruefen/partner_dns '{}' >"$T/f4" & wait $x $y $z $!

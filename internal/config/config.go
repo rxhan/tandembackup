@@ -20,6 +20,7 @@ type Einstellungen struct {
 	Name       string `json:"name" env:"TB_NAME"`
 	Domain     string `json:"domain" env:"TB_DOMAIN"`
 	Hostname   string `json:"hostname" env:"TB_HOSTNAME"`
+	WebHost    string `json:"web_hostname" env:"TB_WEB_HOSTNAME"` // leer = Hostname
 	WGPort     int    `json:"wg_port" env:"TB_WG_PORT"`
 	WGMTU      int    `json:"wg_mtu" env:"TB_WG_MTU"`
 	Tunnel     string `json:"tunnel" env:"TB_TUNNEL_ADDR"`
@@ -55,7 +56,8 @@ type Einstellungen struct {
 	SMTPPasswort    string `json:"smtp_passwort" env:"TB_SMTP_PASSWORT" geheim:"1"`
 	MailVon         string `json:"mail_von" env:"TB_MAIL_VON"`
 	MailAn          string `json:"mail_an" env:"TB_MAIL_AN"`
-	WebhookURL      string `json:"webhook_url" env:"TB_WEBHOOK_URL" geheim:"1"`
+	GotifyURL       string `json:"gotify_url" env:"TB_GOTIFY_URL"`
+	GotifyToken     string `json:"gotify_token" env:"TB_GOTIFY_TOKEN" geheim:"1"`
 	UpdateHinweis   bool   `json:"update_hinweis" env:"TB_UPDATE_HINWEIS"`
 	AssistentFertig bool   `json:"assistent_fertig"`
 }
@@ -190,6 +192,7 @@ func (e Einstellungen) Pruefen() map[string]string {
 	}
 	host("domain", e.Domain)
 	host("hostname", e.Hostname)
+	host("web_hostname", e.WebHost)
 	host("peer_hostname", e.PeerHost)
 	if f["domain"] == "" && f["hostname"] == "" && e.Hostname != "" {
 		if _, rest, _ := strings.Cut(e.Hostname, "."); rest != e.Domain {
@@ -239,10 +242,15 @@ func (e Einstellungen) Pruefen() map[string]string {
 	if (e.IonosPrefix == "") != (e.IonosSecret == "") {
 		f["ionos_secret"] = "Der API-Key besteht aus zwei Teilen, Prefix und Secret. Bitte beide eintragen."
 	}
-	if e.WebhookURL != "" {
-		if u, err := url.Parse(e.WebhookURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			f["webhook_url"] = "Bitte eine vollständige Adresse eingeben, z. B. https://ntfy.sh/mein-thema."
+	if e.GotifyURL != "" {
+		if u, err := url.Parse(e.GotifyURL); err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			f["gotify_url"] = "Bitte die Adresse deines Gotify-Servers mit https:// eingeben, z. B. https://gotify.example.com."
 		}
+	}
+	if e.GotifyURL != "" && e.GotifyToken == "" {
+		f["gotify_token"] = "Bitte auch den App-Token eintragen. Du findest ihn in Gotify unter „Apps“."
+	} else if e.GotifyURL == "" && e.GotifyToken != "" {
+		f["gotify_url"] = "Bitte auch die Adresse deines Gotify-Servers eintragen."
 	}
 	if e.SMTPServer != "" {
 		if h, p, ok := strings.Cut(e.SMTPServer, ":"); !ok || h == "" || p == "" {
@@ -256,6 +264,14 @@ func (e Einstellungen) Pruefen() map[string]string {
 		}
 	}
 	return f
+}
+
+// WebName ist der Name, unter dem Browser und Geräte den Node öffnen.
+func (e Einstellungen) WebName() string {
+	if e.WebHost != "" {
+		return e.WebHost
+	}
+	return e.Hostname
 }
 
 // Gekoppelt meldet, ob alle Angaben für den Tunnel da sind.

@@ -4,12 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,9 +203,16 @@ func TestKonfigurationSichern(t *testing.T) {
 func TestBenachrichtigung(t *testing.T) {
 	k := neuerKnoten(t)
 	var web string
-	h := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		web = r.Header.Get("Title") + "|" + string(b)
+	gotifyErlaubt = func(netip.Addr) bool { return true }
+	defer func() { gotifyErlaubt = oeffentlich }()
+	h := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Title, Message string
+			Priority       int
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		web = fmt.Sprintf("%s|%s|%s|%s|%d", r.URL.Path, r.Header.Get("X-Gotify-Key"), in.Title, in.Message, in.Priority)
+		_, _ = io.WriteString(w, `{"id":7}`)
 	}))
 	defer h.Close()
 	// Der Mailserver nutzt das Testzertifikat von httptest, dem dieser Lauf vertraut.
@@ -256,17 +267,66 @@ func TestBenachrichtigung(t *testing.T) {
 		}
 	}()
 	if f, err := k.Aendern(t.Context(), func(e *config.Einstellungen) {
-		e.Name, e.WebhookURL, e.SMTPServer, e.MailVon, e.MailAn = "Haus A", h.URL, l.Addr().String(), "a@example.com", "b@example.com"
+		e.Name, e.GotifyURL, e.GotifyToken, e.SMTPServer, e.MailVon, e.MailAn = "Haus A", h.URL+"/gotify/", "GEHEIM", l.Addr().String(), "a@example.com", "b@example.com"
 	}); err != nil || len(f) > 0 {
 		t.Fatal(f, err)
 	}
 	if err := k.benachrichtigung("warnung", "Text mit Ümlaut"); err != nil {
 		t.Fatal(err)
 	}
-	if web != "TandemBackup Haus A: Warnung|Text mit Ümlaut" {
-		t.Fatal("Webhook:", web)
+	if web != "/gotify/message|GEHEIM|TandemBackup Haus A: Warnung|Text mit Ümlaut|5" {
+		t.Fatal("Gotify:", web)
 	}
 	if m := <-post; !strings.Contains(m, "RCPT TO:<b@example.com>") || !strings.Contains(m, "Subject:") {
 		t.Fatal("Mail:", m)
+	}
+}
+
+func TestGotifyFehler(t *testing.T) {
+	gotifyErlaubt = func(netip.Addr) bool { return true }
+	defer func() { gotifyErlaubt = oeffentlich }()
+	zs := httptest.NewTLSServer(http.NotFoundHandler())
+	defer zs.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: zs.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", ca)
+	umgeleitet := false
+	ziel := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { umgeleitet = true }))
+	defer ziel.Close()
+	for soll, f := range map[string]http.HandlerFunc{
+		"lehnt den App-Token ab": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"HTTP 404":               http.NotFound,
+		"kein Gotify-Server":     func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") },
+		"leitet weiter": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, ziel.URL, http.StatusTemporaryRedirect)
+		},
+	} {
+		h := httptest.NewTLSServer(f)
+		if err := sendeGotify(h.URL, "GEHEIM", "t", "x", 5); err == nil || !strings.Contains(err.Error(), soll) || strings.Contains(err.Error(), "GEHEIM") {
+			t.Error(soll, err)
+		}
+		h.Close()
+	}
+	if umgeleitet {
+		t.Error("Token an das Ziel der Umleitung gesendet")
+	}
+}
+
+func TestGotifyNurOeffentlich(t *testing.T) {
+	erreicht := false
+	h := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { erreicht = true }))
+	defer h.Close()
+	for _, u := range []string{h.URL, strings.Replace(h.URL, "127.0.0.1", "localhost", 1)} {
+		if err := sendeGotify(u, "GEHEIM", "t", "x", 5); !errors.Is(err, errNichtOeffentlich) || erreicht {
+			t.Error(u, err)
+		}
+	}
+	for a, soll := range map[string]bool{"9.9.9.9": true, "2620:fe::fe": true, "192.168.1.2": false, "10.0.0.1": false, "172.31.0.2": false, "100.64.0.1": false,
+		"169.254.1.1": false, "127.0.0.1": false, "::1": false, "fd00::1": false, "fe80::1": false, "::ffff:192.168.1.2": false, "64:ff9b::c0a8:102": false, "0.0.0.0": false} {
+		if oeffentlich(netip.MustParseAddr(a)) != soll {
+			t.Error(a)
+		}
 	}
 }
