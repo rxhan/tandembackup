@@ -3,6 +3,11 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+### Neu
+- Protokoll am Node: zeigt jetzt auch gelungene Sicherungen mit Menge und Dauer, Wiederherstellungen, die Übertragung zum Partner, Änderungen an Geräten und Einstellungen, Agent-Updates und Anmeldungen. Pfade und Dateinamen erfährt der Node weiterhin nicht.
+- Protokoll am Gerät: bleibt nach einem Neustart erhalten und umfasst bis zu 1000 Einträge. Neu sind Menge und Dauer jeder Sicherung, jede VM einzeln, Beginn und Ergebnis von Wiederherstellungen, Änderungen an Plänen und Sicherungen, die auf den Node warten.
+### Geändert
+- Agent im Terminal: Bei einem falschen Aufruf steht jetzt da, welche Angabe fehlt und wie der Befehl lautet, statt der ganzen Hilfe. `tandembackup-agent BEFEHL --help` zeigt die Schreibweise und führt nichts aus.
 
 ## [0.1.0-beta.4] – 2026-12-31
 ### Geändert

@@ -115,7 +115,11 @@ func (k *Knoten) geraetAnlegen(ctx context.Context, code, name, system string) (
 		a.ID, name, system, hash(a.Token), a.Repo, verwaltung, time.Now().Unix()); err != nil {
 		return a, err
 	}
-	return a, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return a, err
+	}
+	k.vermerk("info", "geraet", "Gerät „"+name+"“ angemeldet")
+	return a, nil
 }
 
 // melden ist der regelmäßige Kontakt eines Agents. Die Antwort enthält nur
@@ -145,6 +149,9 @@ func (k *Knoten) melden(w http.ResponseWriter, r *http.Request) {
 	}
 	pl, _ := json.Marshal(in.Plaene)
 	_, _ = k.DB.Exec("UPDATE geraete SET gesehen=?, version=?, plaene=?, eingerichtet=? WHERE id=?", time.Now().Unix(), in.Version, string(pl), in.Eingerichtet, g.ID)
+	if g.Version != "" && in.Version != g.Version {
+		k.vermerk("info", "geraet", "Agent auf „"+g.Name+"“ aktualisiert: "+g.Version+" → "+in.Version)
+	}
 	if g.Verwaltung && len(in.Schluessel) == 44 {
 		_, _ = k.DB.Exec("UPDATE repos SET schluessel=? WHERE id=? AND art='eigene'", in.Schluessel, g.Repo)
 	}
@@ -176,7 +183,7 @@ func (k *Knoten) bericht(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Nur feste Codes: So gelangen keine Pfade oder Dateinamen auf den Node.
-	if !codeRE.MatchString(b.Code) || !protokoll.GueltigeArt(b.Art) || b.Plan != "" && config.Anzeigename(b.Plan) != nil {
+	if !codeRE.MatchString(b.Code) || !protokoll.GueltigerBericht(b.Art) || b.Plan != "" && config.Anzeigename(b.Plan) != nil {
 		fehler(w, http.StatusBadRequest, "ungültig")
 		return
 	}
@@ -186,17 +193,22 @@ func (k *Knoten) bericht(w http.ResponseWriter, r *http.Request) {
 		fehler(w, http.StatusInternalServerError, "Fehler")
 		return
 	}
-	name := map[string]string{protokoll.Sicherung: "Sicherung", protokoll.Pruefung: "Prüfung des Repositorys", protokoll.Wartung: "Aufräumen", protokoll.TestRestore: "Test-Wiederherstellung"}[b.Art]
+	name := map[string]string{protokoll.Sicherung: "Sicherung", protokoll.Pruefung: "Prüfung des Repositorys", protokoll.Wartung: "Aufräumen", protokoll.TestRestore: "Test-Wiederherstellung", protokoll.Wiederherstellung: "Wiederherstellung vom eigenen Node"}[b.Art]
+	if b.Partner && b.Art == protokoll.Wiederherstellung {
+		name = "Wiederherstellung aus der Kopie beim Partner"
+	}
+	if b.Plan != "" {
+		name += " „" + b.Plan + "“"
+	}
 	if b.OK {
 		_ = k.DB.SetzeWert("ok_"+b.Art+"_"+g.Repo, jetztText())
-		if b.Art != protokoll.Sicherung {
-			k.ereignis("info", b.Art, name+" auf „"+g.Name+"“ erfolgreich")
-		}
-	} else {
-		text := name + " auf „" + g.Name + "“ fehlgeschlagen: " + protokoll.Klartext(b.Code)
-		if !k.ereignis("fehler", b.Art, text) { // keine zweite Benachrichtigung, aber jeder Fehlschlag im Verlauf
-			_ = k.DB.Vermerke("fehler", b.Art, text)
-		}
+		k.vermerk("info", b.Art, name+" auf „"+g.Name+"“ erfolgreich: "+b.Kennzahlen())
+		return
+	}
+	text := name + " auf „" + g.Name + "“ fehlgeschlagen: " + protokoll.Klartext(b.Code)
+	// Eine Wiederherstellung startet jemand am Gerät und sieht den Fehler dort selbst.
+	if b.Art == protokoll.Wiederherstellung || !k.ereignis("fehler", b.Art, text) { // keine zweite Benachrichtigung, aber jeder Fehlschlag im Verlauf
+		k.vermerk("fehler", b.Art, text)
 	}
 }
 

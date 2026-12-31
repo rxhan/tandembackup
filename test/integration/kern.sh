@@ -26,6 +26,7 @@ gelaufen() { [ "$(zst "$1" ".letzte[\"$2\"] // 0")" != 0 ]; }
 erste() { warte 90 gelaufen "$1" "$2" && warte 20 ruhe "$1" && [ "$(bericht sicherung | cut -d' ' -f2-)" = "1 " ]; }
 synchron() { [ "$(status a '[.repos[].rueckstand]|add')" = 0 ] && [ "$(status a '[.geraete[]|select(.gesichert>0)|.gesichert==.beim_partner]|all')" = true ]; }
 probe() { docker exec $P-$1 sh -c "mkdir -p /quelle/GEHEIMORDNER; head -c $2 /dev/urandom >/quelle/GEHEIMORDNER/gross; for i in 1 2 3 4 5 6 7 8 9; do echo \"GEHEIMINHALT \$i\" >/quelle/GEHEIMORDNER/GEHEIMDATEI-\$i.txt; done"; }
+melden() { api $1 GET /api/ereignisse | grep "$2" >/dev/null; } # nicht -q: Mit pipefail zählt der Abbruch der Pipe als Fehler
 summen() { docker exec $P-$1 sh -c "cd $2 && find . -type f | sort | xargs sha256sum"; }
 # restic direkt auf einem Datenträger, wie ein Mensch mit angesteckter Platte
 platte() { docker run --rm --label $P --network none --entrypoint restic -v $P-daten-$1:/platte:ro -v "$T:/t" -e RESTIC_PASSWORD="$PW" tandembackup-geraet:dev -r /platte/$2/$REPO --no-lock --no-cache "${@:3}"; }
@@ -139,6 +140,9 @@ pruef "Prüfung des Repositorys" lauf_auf geraet pruefung
 SNAP=$(g geraet api GET '/api/snapshots?quelle=b' | feld '[.[]|select(.hostname=="Laptop")]|sort_by(.time)|last|.id')
 holen() { g geraet api POST /api/wiederherstellen "{\"snapshot\":\"$SNAP\",\"quelle\":\"b\",\"pfade\":[\"/quelle/GEHEIMORDNER\"],\"ziel\":\"/zurueck\"}" >/dev/null && sleep 1 && warte 60 ruhe geraet && docker exec $P-geraet diff -r /quelle/GEHEIMORDNER /zurueck/quelle/GEHEIMORDNER; }
 pruef "Ordner aus der Kopie beim Partner über die lokale Schnittstelle wiederhergestellt" holen
+pruef "Protokoll am Gerät: Sicherung mit Menge, Wiederherstellung mit Ziel" sh -c "docker exec $P-geraet tandembackup-agent protokoll >$T/prot && grep -q 'Sicherung .*erfolgreich, .*neu gespeichert' $T/prot && grep -q 'Wiederherstellung nach /zurueck, .*erfolgreich' $T/prot"
+pruef "Protokoll am Node: Sicherung" warte 20 melden a "Sicherung „Dokumente“ auf „Laptop“ erfolgreich: "
+pruef "Protokoll am Node: Wiederherstellung ohne Pfad" warte 20 melden a "Wiederherstellung aus der Kopie beim Partner auf „Laptop“ erfolgreich: "
 
 echo "== Agent (Kriterium 11)"
 in_ wirt-a nmap -Pn -n -T4 --min-rate 3000 -p- -oG - "$(docker inspect -f "{{(index .NetworkSettings.Networks \"$P-a\").IPAddress}}" $P-geraet)" >"$T/scan" 2>&1
@@ -231,7 +235,6 @@ if [ $TEIL = platte ]; then
 echo "== Kontingent, volle und fehlende Platte (Kriterium 10)"
 api b PATCH /api/einstellungen '{"gast_limit_gb":0}' >/dev/null
 in_ geraet sh -c 'head -c 5m /dev/urandom >/quelle/mehr'; lauf_auf geraet sicherung >/dev/null || bad "Sicherung trotz Kontingent"
-melden() { api $1 GET /api/ereignisse | grep "$2" >/dev/null; } # nicht -q: Mit pipefail zählt der Abbruch der Pipe als Fehler
 pruef "Kontingent erschöpft: Meldung auf der eigenen Seite" warte 20 melden a "Beim Partner ist kein Platz mehr"
 pruef "Kontingent erschöpft: Meldung beim Partner" melden b "Kontingent des Partners ist erschöpft"
 pruef "vorhandene Kopie bleibt intakt" platte b gast check

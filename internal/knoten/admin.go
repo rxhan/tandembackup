@@ -78,6 +78,9 @@ func (k *Knoten) AdminAPI() http.Handler {
 		if len(f) > 0 {
 			return nil, felder(f)
 		}
+		if err == nil {
+			k.ereignis("info", "einstellungen", "Einstellungen geändert")
+		}
 		return map[string]bool{"ok": true}, err
 	})
 	auf("POST /api/pruefen/{was}", k.eingabePruefen)
@@ -119,6 +122,7 @@ func (k *Knoten) AdminAPI() http.Handler {
 		if err != nil {
 			return nil, errors.New("Gerät nicht gefunden")
 		}
+		alt := g
 		if err := json.NewDecoder(r.Body).Decode(&g); err != nil {
 			return nil, errors.New("Ungültige Angaben")
 		}
@@ -134,11 +138,20 @@ func (k *Knoten) AdminAPI() http.Handler {
 			}
 		}
 		_, err = k.DB.Exec("UPDATE geraete SET name=?, verwaltung=?, gesperrt=? WHERE id=?", g.Name, g.Verwaltung, g.Gesperrt, r.PathValue("id"))
+		if err == nil {
+			k.vermerkGeraet(alt, g)
+		}
 		return map[string]bool{"ok": true}, err
 	})
 	auf("DELETE /api/geraete/{id}", func(r *http.Request) (any, error) {
 		// Nur der Zugang verschwindet. Gesicherte Daten bleiben erhalten.
-		_, err := k.DB.Exec("DELETE FROM geraete WHERE id=?", r.PathValue("id"))
+		g, err := k.DB.Geraet(r.Context(), r.PathValue("id"))
+		if err != nil {
+			return nil, errors.New("Gerät nicht gefunden")
+		}
+		if _, err = k.DB.Exec("DELETE FROM geraete WHERE id=?", g.ID); err == nil {
+			k.vermerk("info", "geraet", "Gerät „"+g.Name+"“ entfernt, seine Sicherungen bleiben erhalten")
+		}
 		return map[string]bool{"ok": true}, err
 	})
 	auf("POST /api/geraete/{id}/auftrag/{art}", func(r *http.Request) (any, error) {
@@ -166,6 +179,9 @@ func (k *Knoten) AdminAPI() http.Handler {
 			return nil, err
 		}
 		a, err := k.Annehmen(r.Context(), t)
+		if err == nil {
+			k.vermerk("info", "partner", "Einladung des Partners angenommen")
+		}
 		return map[string]string{"text": a}, err
 	})
 	auf("POST /api/partner/abschliessen", func(r *http.Request) (any, error) {
@@ -173,7 +189,11 @@ func (k *Knoten) AdminAPI() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]bool{"ok": true}, k.Abschliessen(r.Context(), t)
+		if err := k.Abschliessen(r.Context(), t); err != nil {
+			return nil, err
+		}
+		k.vermerk("info", "partner", "Kopplung mit dem Partner abgeschlossen")
+		return map[string]bool{"ok": true}, nil
 	})
 	auf("POST /api/partner/code", func(r *http.Request) (any, error) {
 		return map[string]bool{"ok": true}, k.DB.SetzeWert("kopplung_ok", k.DB.Wert("kopplung_code"))
@@ -188,6 +208,9 @@ func (k *Knoten) AdminAPI() http.Handler {
 			return nil, errors.New("Der Schlüssel hat sich geändert. Bitte Seite neu laden und Code erneut vergleichen.")
 		}
 		_, err = k.DB.Exec("UPDATE repos SET bestaetigt=1 WHERE id=? AND art='gast'", x.ID)
+		if err == nil {
+			k.vermerk("info", "schluessel", "Verwaltungsgerät des Partners bestätigt")
+		}
 		return map[string]bool{"ok": true}, err
 	})
 	auf("POST /api/jetzt/{was}", func(r *http.Request) (any, error) {
@@ -206,7 +229,7 @@ func (k *Knoten) AdminAPI() http.Handler {
 		return nil, errors.New("unbekannt")
 	})
 	auf("GET /api/ereignisse", func(r *http.Request) (any, error) {
-		return tabelle(k.DB, "SELECT id,zeit,stufe,art,text FROM ereignisse ORDER BY id DESC LIMIT 500")
+		return tabelle(k.DB, "SELECT id,zeit,stufe,art,text FROM ereignisse WHERE stufe<>'info' OR ? ORDER BY id DESC LIMIT 500", r.URL.Query().Get("nur") != "warnungen")
 	})
 	auf("GET /api/berichte", func(r *http.Request) (any, error) {
 		l, err := tabelle(k.DB, `SELECT b.id,b.geraet,COALESCE(g.name,'(entfernt)') AS name,b.art,b.plan,b.ok,b.code,b.start,b.ende,b.gelesen,b.neu,b.gepackt
@@ -245,6 +268,25 @@ func (k *Knoten) AdminAPI() http.Handler {
 	})
 	m.HandleFunc("POST /api/konfig/export", k.konfigExport)
 	return m
+}
+
+// vermerkGeraet hält fest, was sich an einem Gerät geändert hat.
+func (k *Knoten) vermerkGeraet(alt, neu db.Geraet) {
+	if alt.Name != neu.Name {
+		k.vermerk("info", "geraet", "Gerät „"+alt.Name+"“ heißt jetzt „"+neu.Name+"“")
+	}
+	switch {
+	case !alt.Gesperrt && neu.Gesperrt:
+		k.vermerk("info", "geraet", "Gerät „"+neu.Name+"“ gesperrt")
+	case alt.Gesperrt && !neu.Gesperrt:
+		k.vermerk("info", "geraet", "Gerät „"+neu.Name+"“ entsperrt")
+	}
+	switch {
+	case !alt.Verwaltung && neu.Verwaltung:
+		k.vermerk("info", "geraet", "Gerät „"+neu.Name+"“ ist jetzt Verwaltungsgerät")
+	case alt.Verwaltung && !neu.Verwaltung:
+		k.vermerk("info", "geraet", "Gerät „"+neu.Name+"“ ist nicht mehr Verwaltungsgerät")
+	}
 }
 
 type felder map[string]string

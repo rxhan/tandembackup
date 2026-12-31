@@ -108,6 +108,11 @@ func (a *Agent) Lokal() http.Handler {
 	}
 	auf("GET /api/status", func(*http.Request) (any, error) { return a.kurzstatus(), nil })
 	auf("GET /api/zustand", func(*http.Request) (any, error) { return a.sicht(), nil })
+	auf("GET /api/protokoll", func(*http.Request) (any, error) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.protokoll(maxProtokoll), nil
+	})
 	auf("POST /api/koppeln", func(r *http.Request) (any, error) {
 		var in struct{ Host, IP, Code, Name string }
 		if err := lies(r, &in); err != nil {
@@ -116,6 +121,7 @@ func (a *Agent) Lokal() http.Handler {
 		if err := a.Koppeln(r.Context(), in.Host, in.IP, in.Code, in.Name); err != nil {
 			return nil, err
 		}
+		a.notiz(true, "Gekoppelt mit "+a.lies().Host)
 		a.melden(r.Context())
 		return ok, nil
 	})
@@ -127,6 +133,7 @@ func (a *Agent) Lokal() http.Handler {
 		if err := a.NeueAdresse(r.Context(), in.Host); err != nil {
 			return nil, err
 		}
+		a.notiz(true, "Neue Adresse des Nodes: "+a.lies().Host)
 		a.melden(r.Context())
 		return ok, nil
 	})
@@ -135,7 +142,11 @@ func (a *Agent) Lokal() http.Handler {
 		if err := lies(r, &in); err != nil {
 			return nil, err
 		}
-		return ok, a.Einrichten(r.Context(), in.Passwort)
+		if err := a.Einrichten(r.Context(), in.Passwort); err != nil {
+			return nil, err
+		}
+		a.notiz(true, map[bool]string{true: "Neues Repository angelegt", false: "Vorhandenem Repository beigetreten"}[in.Passwort == ""])
+		return ok, nil
 	})
 	auf("POST /api/bestaetigen", func(r *http.Request) (any, error) {
 		var in struct{ Code string }
@@ -145,6 +156,7 @@ func (a *Agent) Lokal() http.Handler {
 		if err := a.Bestaetigen(in.Code); err != nil {
 			return nil, err
 		}
+		a.notiz(true, "Ablage des Notfallblatts bestätigt")
 		go a.melden(context.WithoutCancel(r.Context()))
 		return ok, nil
 	})
@@ -153,7 +165,12 @@ func (a *Agent) Lokal() http.Handler {
 		if err := lies(r, &l); err != nil {
 			return nil, err
 		}
-		return ok, a.SetzePlaene(l)
+		vorher := a.lies().Plaene
+		if err := a.SetzePlaene(l); err != nil {
+			return nil, err
+		}
+		a.notizPlaene(vorher, l)
+		return ok, nil
 	})
 	auf("POST /api/jetzt/{art}", func(r *http.Request) (any, error) {
 		if !a.lies().RepoBereit {
@@ -172,7 +189,11 @@ func (a *Agent) Lokal() http.Handler {
 		if err := lies(r, &in); err != nil {
 			return nil, err
 		}
-		return ok, a.aendere(func(z *Zustand) { z.UpdateAuto = in.Automatisch })
+		if err := a.aendere(func(z *Zustand) { z.UpdateAuto = in.Automatisch }); err != nil {
+			return nil, err
+		}
+		a.notiz(true, map[bool]string{true: "Automatische Updates eingeschaltet", false: "Automatische Updates ausgeschaltet"}[in.Automatisch])
+		return ok, nil
 	})
 	auf("GET /api/snapshots", func(r *http.Request) (any, error) {
 		q, err := liesQuelle(r)
@@ -225,6 +246,7 @@ func (a *Agent) Lokal() http.Handler {
 		for _, s := range l {
 			da[s.ID] = true
 		}
+		a.notiz(true, "Auffälligkeiten geprüft und freigegeben")
 		return ok, a.aendere(func(z *Zustand) {
 			for _, s := range auffaellig(l, ein, nil, time.Now()) {
 				z.Akzeptiert[s.ID] = true
@@ -253,7 +275,7 @@ func (a *Agent) sicht() any {
 	}
 	return map[string]any{"version": a.Version, "system": system(), "name": z.Name, "host": z.Host, "gekoppelt": z.Zugang.ID != "", "gemeinsam": z.Zugang.Gemeinsam, "repo": z.Zugang.Repo,
 		"repo_bereit": z.RepoBereit, "bestaetigt": z.Bestaetigt, "verwaltung": z.Verwaltung, "behalten": z.Behalten, "plaene": z.Plaene, "letzte": z.Letzte,
-		"lauf": a.laeuft, "protokoll": append([]Protokollzeile{}, a.log...), "kontakt": a.kontakt, "node_fehler": a.nodeFehler, "update": update}
+		"lauf": a.laeuft, "protokoll": a.protokoll(maxSicht), "kontakt": a.kontakt, "node_fehler": a.nodeFehler, "update": update}
 }
 
 func liesQuelle(r *http.Request) (quelle, error) {
@@ -332,6 +354,8 @@ func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) error
 	defer a.arbeit.Unlock()
 	a.setzeLauf(Lauf{Aktiv: true, Was: "Wiederherstellung nach " + w.Ziel, Beginn: time.Now().Unix()})
 	defer a.setzeLauf(Lauf{})
+	a.notiz(true, "Wiederherstellung nach "+w.Ziel+" begonnen, Stand "+w.Snapshot[:min(8, len(w.Snapshot))]+", Quelle: "+w.Quelle.name())
+	b := protokoll.Bericht{Art: protokoll.Wiederherstellung, Partner: w.Quelle == partner, Start: time.Now().Unix()}
 	arg := []string{"restore", "--json", "--no-lock", w.Snapshot, "--target", w.Ziel, "--overwrite", map[bool]string{true: "always", false: "never"}[w.Ueberschreiben]}
 	for _, p := range w.Pfade {
 		arg = append(arg, "--include", platzhalter.Replace(p))
@@ -354,12 +378,27 @@ func (a *Agent) Wiederherstellen(ctx context.Context, w Wiederherstellung) error
 			dateien, bytes = s.Dateien, s.Bytes
 		}
 	}, arg...)
+	b.Gelesen = bytes
+	return a.wiederhergestellt(ctx, b, fmt.Sprintf("Wiederherstellung nach %s, %d Dateien", w.Ziel, dateien), err)
+}
+
+// wiederhergestellt hält das Ergebnis fest. Der Node erfährt weder Ziel noch Namen.
+func (a *Agent) wiederhergestellt(ctx context.Context, b protokoll.Bericht, titel string, err error) error {
+	b.OK, b.Code, b.Ende = err == nil, codeVon(err), time.Now().Unix()
 	if err != nil {
-		a.notiz(false, "Wiederherstellung nach "+w.Ziel+" unvollständig: "+err.Error())
-		return err
+		a.notiz(false, titel+": unvollständig. "+err.Error())
+	} else {
+		a.notiz(true, titel+": erfolgreich, "+b.Kennzahlen())
 	}
-	a.notiz(true, fmt.Sprintf("Wiederherstellung nach %s fertig: %d Dateien, %.1f MB", w.Ziel, dateien, float64(bytes)/1e6))
-	return nil
+	a.berichten(ctx, b)
+	return err
+}
+
+func (q quelle) name() string {
+	if q == partner {
+		return "Kopie beim Partner"
+	}
+	return "eigener Node"
 }
 
 var blatt = template.Must(template.New("").Parse(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Notfallblatt</title>

@@ -16,7 +16,7 @@ for (const d of ["knoten", "agent", "protokoll", "lager", "config", "dnsprov", "
 }
 const text = go.join("\n");
 const lit = String.raw`"(?:[^"\\\n]|\\.)*"`;
-const aufruf = new RegExp(String.raw`(?:errors\.New|fmt\.Errorf|ereignis\([^,\n]+, [^,\n]+,|taeglich\([^,\n]+,|fehler\(w, http\.\w+,|schlecht|offen|ok|resticFehler\{"\w+",|return "(?:gruen|gelb|rot)",|Ergebnis\{"offen", fmt\.Sprintf|i\.Problem =|f\["?\w+"?\] =|notiz\(\w+,|":\s+)[ (]*(fmt\.Sprintf\()?(${lit}(?: ?\+ ?(?:${lit}|[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?(?:\[[^\]]*\])?))*)`, "g");
+const aufruf = new RegExp(String.raw`(?:errors\.New|fmt\.Errorf|ereignis\([^,\n]+, [^,\n]+,|vermerk\([^,\n]+, [^,\n]+,|taeglich\([^,\n]+,|fehler\(w, http\.\w+,|schlecht|offen|ok|resticFehler\{"\w+",|return "(?:gruen|gelb|rot)",|Ergebnis\{"offen", fmt\.Sprintf|i\.Problem =|f\["?\w+"?\] =|notiz\(\w+,|":\s+)[ (]*(fmt\.Sprintf\()?(${lit}(?: ?\+ ?(?:${lit}|[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?(?:\[[^\]]*\])?))*)`, "g");
 for (const m of text.matchAll(aufruf)) {
   let n = 0, s = "";
   for (const x of m[2].matchAll(new RegExp(`(${lit})|([\\w.]+(?:\\((?:[^()]|\\([^()]*\\))*\\))?(?:\\[[^\\]]*\\])?)`, "g"))) s += x[1] ? lies(x[1].slice(1, -1)) : "\u0000";

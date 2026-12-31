@@ -1,7 +1,12 @@
 // Package protokoll ist die Sprache zwischen Agent und Node.
 package protokoll
 
-import "tandembackup/internal/manifest"
+import (
+	"fmt"
+	"strings"
+
+	"tandembackup/internal/manifest"
+)
 
 // Aufträge, die ein Node erteilen darf. Mehr versteht der Agent nicht: keine
 // Befehle, keine Skripte, keine Pfade.
@@ -12,10 +17,16 @@ const (
 	TestRestore = "testrestore"
 )
 
+// Wiederherstellung meldet der Agent nur. Ein Node darf sie nie beauftragen.
+const Wiederherstellung = "wiederherstellung"
+
 // GueltigeArt prüft gegen die feste Liste.
 func GueltigeArt(s string) bool {
 	return s == Sicherung || s == Pruefung || s == Wartung || s == TestRestore
 }
+
+// GueltigerBericht prüft, worüber ein Agent berichten darf.
+func GueltigerBericht(s string) bool { return s == Wiederherstellung || GueltigeArt(s) }
 
 // Kopplung ist die Anmeldung eines Geräts.
 type Kopplung struct {
@@ -80,6 +91,43 @@ type Bericht struct {
 	Gelesen int64  `json:"gelesen"`
 	Neu     int64  `json:"neu"`
 	Gepackt int64  `json:"gepackt"`
+	Partner bool   `json:"partner,omitempty"` // Wiederherstellung aus der Kopie beim Partner
+}
+
+// Kennzahlen fasst Menge und Dauer für das Protokoll zusammen.
+func (b Bericht) Kennzahlen() string {
+	d := Dauer(b.Ende - b.Start)
+	switch {
+	case b.Art == Sicherung:
+		return fmt.Sprintf("%s gelesen, %s neu gespeichert, Dauer %s", Groesse(b.Gelesen), Groesse(b.Gepackt), d)
+	case b.Gelesen > 0:
+		return fmt.Sprintf("%s gelesen, Dauer %s", Groesse(b.Gelesen), d)
+	}
+	return fmt.Sprintf("Dauer %s", d)
+}
+
+// Groesse schreibt Bytes lesbar, z. B. „4,1 GB“.
+func Groesse(n int64) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d B", max(0, n))
+	}
+	f, e := float64(n), 0
+	for ; f >= 999.95 && e < 4; e++ {
+		f /= 1000
+	}
+	return strings.Replace(fmt.Sprintf("%.1f %s", f, [...]string{"B", "kB", "MB", "GB", "TB"}[e]), ".", ",", 1)
+}
+
+// Dauer schreibt Sekunden lesbar, z. B. „2 min 5 s“.
+func Dauer(s int64) string {
+	s = max(0, s)
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%d s", s)
+	case s < 3600:
+		return fmt.Sprintf("%d min %d s", s/60, s%60)
+	}
+	return fmt.Sprintf("%d h %d min", s/3600, s%3600/60)
 }
 
 // Bereit meldet, ob der Node Sicherungen annehmen kann. Leerer Code = ja.

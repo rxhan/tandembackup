@@ -183,10 +183,12 @@ func (k *Knoten) anmeldeAPI(m *http.ServeMux) {
 			ok = totp.Validate(in.Code, s) && ok
 		}
 		if !ok {
+			k.DB.Ereignis("warnung", "anmeldung", "Fehlgeschlagene Anmeldung von "+absender(r)) // höchstens stündlich, ohne Benachrichtigung
 			fehler(w, http.StatusForbidden, "Passwort oder Code ist falsch.")
 			return
 		}
 		k.versuche.ok(absender(r))
+		k.vermerk("info", "anmeldung", "Anmeldung von "+absender(r))
 		k.antwortSitzung(w)
 	})
 }
@@ -233,6 +235,7 @@ func (k *Knoten) kontoAPI(m *http.ServeMux) {
 		}
 		_, _ = k.DB.Exec("DELETE FROM sitzungen")
 		_ = k.DB.SetzeWert("passwort", passwortHash(in.Neu))
+		k.vermerk("info", "anmeldung", "Passwort der Weboberfläche geändert")
 		k.antwortSitzung(w)
 	})
 	// Zwei Schritte: erst Geheimnis erzeugen, dann mit einem Code bestätigen.
@@ -247,6 +250,7 @@ func (k *Knoten) kontoAPI(m *http.ServeMux) {
 		switch {
 		case in.Aus:
 			_ = k.DB.SetzeWert("totp", "")
+			k.vermerk("info", "anmeldung", "Zweiter Faktor ausgeschaltet")
 		case in.Code == "":
 			s, err := totp.Generate(totp.GenerateOpts{Issuer: "TandemBackup", AccountName: "admin"})
 			if err != nil {
@@ -263,6 +267,7 @@ func (k *Knoten) kontoAPI(m *http.ServeMux) {
 			}
 			_ = k.DB.SetzeWert("totp", s)
 			_ = k.DB.SetzeWert("totp_neu", "")
+			k.vermerk("info", "anmeldung", "Zweiter Faktor eingeschaltet")
 		}
 	})
 }
