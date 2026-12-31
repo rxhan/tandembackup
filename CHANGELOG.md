@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.1.0-beta.2] – 2026-12-31
+### Neu
+- Der Agent aktualisiert sich aus der eigenen Oberfläche oder mit `tandembackup-agent update`, auf Wunsch automatisch. Vor der Installation prüft das Gerät den signierten Herkunftsnachweis.
+- Je Plan wählbar, ob eine verpasste Sicherung nachgeholt wird. Üblich ist ja, wie bisher.
+### Behoben
+- Windows: Ein Update ersetzt auch Programme, die gerade laufen, und kehrt bei einem Fehler zur bisherigen Version zurück.
+
 ## [0.1.0-beta.1] – 2026-12-31
 Erste Beta. Bitte noch nicht als einzige Sicherung nutzen.
 

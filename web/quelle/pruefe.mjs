@@ -11,7 +11,7 @@ for (const f of ["gemein.tsx", "diagramm.tsx", "node.tsx", ...readdirSync(gui).f
 }
 // Go: deutsche Sätze in Meldungen. Verkettete Teile werden zu {0}, {1} …
 const go = [];
-for (const d of ["knoten", "agent", "protokoll", "lager", "config", "dnsprov", "adresse"]) {
+for (const d of ["knoten", "agent", "protokoll", "lager", "config", "dnsprov", "adresse", "herkunft"]) {
   for (const f of readdirSync(`../../internal/${d}`)) if (f.endsWith(".go") && !f.endsWith("_test.go")) go.push(readFileSync(`../../internal/${d}/${f}`, "utf8"));
 }
 const text = go.join("\n");

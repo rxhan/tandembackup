@@ -46,7 +46,7 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 | M6 | Windows 10 und 11 | Installation, Dienst, Pipes, Update, Entfernen unter Wine, Bedienung des Fensters unter Mono | offen |
 | M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen | offen |
 | M8 | Android mit ResticDroid | normales `restic` mit den angezeigten Zugangsdaten | offen |
-| M9 | Linux-Paket mit systemd | Installation in Debian 13 ohne laufendes systemd | offen |
+| M9 | Linux-Paket mit systemd | Installation in Debian 13, Update aus dem Agent mit systemd im Container | offen |
 | M10 | Installation auf frischem Debian 13 und auf dem Raspberry Pi | `install.sh` mit nachgebautem Docker | offen |
 | M11 | Dauer und Speicherbedarf auf dem Raspberry Pi 4 | – | offen |
 | M12 | Notfallblatt drucken und QR-Code der Einladung fotografieren | Anzeige im Browser | offen |
@@ -60,10 +60,11 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
    - Nach Ab- und Anmelden ist das Symbol wieder da. „Jetzt sichern“ dort startet eine Sicherung ohne Rechteabfrage.
    - Notfallblatt ansehen und drucken: alles auf einer Seite, QR-Code lesbar.
 3. Koppeln, Notfallblatt drucken, Ordner „Dokumente“ sichern. Dabei eine Word-Datei geöffnet lassen. Sie muss in der Sicherung sein (VSS).
-4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt.
+4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt. Danach beim Plan den Haken „Nachholen …“ entfernen und wiederholen: Die Sicherung läuft erst zur nächsten geplanten Zeit.
 5. Als normaler Benutzer `C:\ProgramData\TandemBackup` öffnen: Der Zugriff muss verweigert werden.
 6. Eine Datei in einen leeren Ordner wiederherstellen und vergleichen.
 7. Installationsprogramm erneut ausführen: Einstellungen bleiben, Dienst läuft.
+   - Sobald der Node eine neuere Version hat: „Jetzt aktualisieren“ klicken. Fenster und Symbol erscheinen in der neuen Version wieder, das Symbol ohne Administratorrechte („Erhöht“: Nein).
 8. Neustart, Ruhezustand: Dienst läuft danach weiter.
 
 ### M7 – Proxmox VE

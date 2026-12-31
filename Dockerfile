@@ -58,6 +58,11 @@ COPY --from=pakete-bau /ein/windows_amd64/TandemBackup.exe /
 FROM scratch AS pakete
 COPY --from=pakete-bau /aus /
 
+# Was der Node ausliefert. Der Release-Ablauf ersetzt diese Stufe durch die schon
+# signierten Dateien samt Herkunftsnachweis: --build-context download=<ordner>
+FROM scratch AS download
+COPY --from=pakete-bau /download /
+
 FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS acme
 ARG ACME_VERSION=3.1.8 ACME_SHA256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
 RUN wget -qO /a.tgz "https://github.com/acmesh-official/acme.sh/archive/refs/tags/$ACME_VERSION.tar.gz" \
@@ -91,7 +96,7 @@ COPY --from=acme /opt/acme.sh /opt/acme.sh
 COPY --from=restserver /out/rest-server /usr/local/bin/rest-server
 COPY --from=restserver /out/LICENSE /usr/share/licenses/rest-server/LICENSE
 COPY --from=bau /out/node /usr/local/bin/node
-COPY --from=pakete-bau /download /usr/share/tandembackup/pakete
+COPY --from=download / /usr/share/tandembackup/pakete
 USER 10001:10001
 ENV HOME=/tmp
 ENTRYPOINT ["node"]

@@ -126,6 +126,7 @@ Wer auf einem Node Root ist, kann dort alles löschen. Das verhindert keine Soft
 | Datenträger oder Node gestohlen | Verschlüsselung durch restic auf dem Gerät, Passwort nie auf dem Node | Größen, Zeitpunkte und Anzahl der Dateien sichtbar. Geheimnisse des Nodes (WireGuard, API-Key, TLS) müssen gewechselt werden |
 | Passwort erraten | Passwort wird erzeugt (mindestens 128 Bit), nicht frei gewählt | `keys/` liegt bei beiden Partnern; ein schwaches Passwort wäre offline angreifbar |
 | Node übernommen | Agent kennt nur feste Aufträge, neue Pfade nur am Gerät | Angreifer kann die lokale Kopie zerstören, Sicherungen verhindern und Status fälschen |
+| Falscher Agent als Update untergeschoben | Herkunftsnachweis, geprüft am Gerät (5.5) | wer das GitHub-Konto oder den Release-Ablauf übernimmt, kann echte Releases erzeugen |
 | Übernommener Node will beim Partner löschen | signierte Löschliste (5.2), Rückfallstand | keine Löschung ohne Verwaltungsgerät |
 | Gerät übernommen | Append-only, eigene Zugangsdaten, sperrbar | liest alles im gemeinsamen Repository; Index-Vergiftung (5.3); kann das Kontingent füllen |
 | Verwaltungsgerät übernommen | Rückfallstände auf beiden Nodes, Abbruch bei auffällig vielen Löschungen | stärkste Rolle im System: nach Ablauf der 14 Tage sind gelöschte Stände weg |
@@ -163,6 +164,21 @@ Test: 3 echte Snapshots, dazu 5 gefälschte, einer davon zehn Jahre in der Zukun
 `--keep-within-weekly` behält einen Snapshot je Woche; ein passend datierter falscher kann den echten verdrängen. Der Test deckt diesen Fall nicht ab. Verlässlich ist nur das einfache `--keep-within`. Vorschlag für den Standard: `--keep-within 1y`. Das kostet mehr Platz als eine ausgedünnte Aufbewahrung, wie viel, hängt von der Änderungsrate ab.
 
 Zusätzlich bricht das Verwaltungsgerät vor `forget` ab, wenn Snapshots in der Zukunft liegen, die Zeit im Snapshot deutlich vom Eingang beim Node abweicht oder ungewöhnlich viel gelöscht würde.
+
+### 5.5 Updates des Agents
+
+Der Agent lädt neue Pakete vom eigenen Node, vertraut ihm dabei aber nicht. Der Node nennt nur eine Version, er kann kein Update auslösen. Das geht nur am Gerät mit Administratorrechten oder durch die dort eingeschaltete Automatik.
+
+Vor der Installation prüft `internal/herkunft` mit der Bibliothek `sigstore-go`:
+1. Der Nachweis passt zur SHA-256-Summe des Pakets, und die Signatur stimmt.
+2. Das Zertifikat stammt von Sigstore und nennt genau dieses Repository, den Ablauf `release.yml` und einen Versions-Tag. Der Eintrag im Transparenzprotokoll ist vorhanden.
+3. Name und Version gehören zu diesem System, und die Version aus dem Zertifikat ist höher als die laufende. Ältere Versionen mit bekannten Lücken lassen sich so nicht unterschieben.
+
+Paket und Nachweis liegen dabei in einem Ordner, den nur Administratoren ändern können. Es gibt keinen Signaturschlüssel, der gestohlen werden könnte: Sigstore stellt je Release ein kurzlebiges Zertifikat für den Ablauf bei GitHub aus.
+
+Die öffentlichen Schlüssel von Sigstore stecken im Agent (`trusted_root.json`), damit die Prüfung ohne Internet geht. Wechselt Sigstore sie, braucht ein alter Agent einmal eine Installation von Hand. Vor einem Release erneuern: `go run ./internal/herkunft/wurzel`.
+
+Unter Linux läuft `dpkg` in einer eigenen Einheit von systemd, unter Windows das Installationsprogramm ohne Fragen. Es benennt laufende Programme um, statt sie zu überschreiben, und stellt sie bei einem Fehler wieder her.
 
 ## 6. Netzwerk
 

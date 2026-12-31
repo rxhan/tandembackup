@@ -42,4 +42,4 @@ cd /aus; sha256sum * >SHA256SUMS
 # Dieselben Pakete liefert der Node unter /download/ aus, ohne Version im Namen.
 mkdir -p /download; cp tandembackup-agent-setup.exe /download/
 for a in amd64 arm64; do cp tandembackup-agent_*_$a.deb /download/tandembackup-agent_$a.deb; done
-cd /download; sha256sum * >SHA256SUMS; chmod 644 *
+cd /download; sha256sum * >SHA256SUMS; echo "$N" >VERSION; chmod 644 *

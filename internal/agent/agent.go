@@ -40,27 +40,32 @@ type Plan struct {
 	Gaeste       []string `json:"gaeste"` // VM-IDs, leer = alle
 	Zeit         string   `json:"zeit"`   // HH:MM
 	Aktiv        bool     `json:"aktiv"`
+	// Umgekehrt benannt, damit Pläne älterer Versionen weiter nachholen.
+	NichtNachholen bool `json:"nicht_nachholen"`
 }
 
 // Zustand liegt nur für den Dienst lesbar auf dem Gerät.
 type Zustand struct {
-	Name       string              `json:"name"`
-	Host       string              `json:"host"` // Name des Nodes mit Port
-	Adressen   []string            `json:"adressen"`
-	Zugang     protokoll.Zugang    `json:"zugang"`
-	RepoBereit bool                `json:"repo_bereit"`
-	Pruefcode  string              `json:"pruefcode"`
-	Bestaetigt bool                `json:"bestaetigt"`
-	Verwaltung bool                `json:"verwaltung"`
-	Behalten   string              `json:"behalten"`
-	SignKey    []byte              `json:"sign_key"`
-	Plaene     []Plan              `json:"plaene"`
-	Letzte     map[string]int64    `json:"letzte"`  // Plan → letzter Erfolg
-	Versuch    map[string]int64    `json:"versuch"` // Plan → letzter Versuch
-	Bekannt    map[string]bool     `json:"bekannt"` // Snapshots nach der letzten Wartung
-	Geloescht  map[string]bool     `json:"geloescht"`
-	Akzeptiert map[string]bool     `json:"akzeptiert"` // geprüfte Auffälligkeiten
-	Offen      []protokoll.Bericht `json:"offen"`      // noch nicht zugestellte Berichte
+	Name          string              `json:"name"`
+	Host          string              `json:"host"` // Name des Nodes mit Port
+	Adressen      []string            `json:"adressen"`
+	Zugang        protokoll.Zugang    `json:"zugang"`
+	RepoBereit    bool                `json:"repo_bereit"`
+	Pruefcode     string              `json:"pruefcode"`
+	Bestaetigt    bool                `json:"bestaetigt"`
+	Verwaltung    bool                `json:"verwaltung"`
+	Behalten      string              `json:"behalten"`
+	SignKey       []byte              `json:"sign_key"`
+	Plaene        []Plan              `json:"plaene"`
+	Letzte        map[string]int64    `json:"letzte"`  // Plan → letzter Erfolg
+	Versuch       map[string]int64    `json:"versuch"` // Plan → letzter Versuch
+	Bekannt       map[string]bool     `json:"bekannt"` // Snapshots nach der letzten Wartung
+	Geloescht     map[string]bool     `json:"geloescht"`
+	Akzeptiert    map[string]bool     `json:"akzeptiert"` // geprüfte Auffälligkeiten
+	UpdateAuto    bool                `json:"update_automatisch"`
+	UpdateVon     string              `json:"update_von"` // Version, die gerade ersetzt wird
+	UpdateVersuch int64               `json:"update_versuch"`
+	Offen         []protokoll.Bericht `json:"offen"` // noch nicht zugestellte Berichte
 }
 
 // Protokollzeile ist eine lokale Meldung, darf Pfade enthalten.
@@ -76,19 +81,21 @@ type Agent struct {
 	Version string
 	Restic  string
 
-	mu         sync.Mutex
-	z          Zustand
-	arbeit     sync.Mutex // immer nur eine restic-Aufgabe
-	senden     sync.Mutex // Berichte einzeln nacheinander
-	laeuft     Lauf
-	log        []Protokollzeile
-	client     *http.Client
-	proxy      string // http://127.0.0.1:port/geheim
-	geheim     string
-	fenster    string
-	kontakt    int64
-	nodeFehler string
-	Takt       time.Duration
+	mu          sync.Mutex
+	z           Zustand
+	arbeit      sync.Mutex // immer nur eine restic-Aufgabe
+	senden      sync.Mutex // Berichte einzeln nacheinander
+	laeuft      Lauf
+	log         []Protokollzeile
+	client      *http.Client
+	proxy       string // http://127.0.0.1:port/geheim
+	geheim      string
+	fenster     string
+	kontakt     int64
+	nodeFehler  string
+	vorgemerkt  map[string]int64 // Plan → Termin, den eine andere Aufgabe aufhält
+	neueVersion string           // Hinweis des Nodes
+	Takt        time.Duration
 }
 
 // Lauf beschreibt die aktuelle Aufgabe für die lokale Oberfläche.
@@ -443,11 +450,46 @@ func faellig(zeit string, letzte int64, jetzt time.Time) (naechste time.Time) {
 	return t
 }
 
+// So lange gilt ein Start noch als pünktlich, wenn der Plan nichts nachholt.
+// Das deckt den Systemstart und einen Wiederholungsversuch ab.
+const kulanz = time.Hour
+
+// termin ist der nächste Start des Plans. Ohne Nachholen verfällt ein verpasster
+// Termin, außer eine andere Aufgabe des Agents hat ihn aufgehalten (vorgemerkt).
+func (p Plan) termin(letzte, vorgemerkt int64, jetzt time.Time) time.Time {
+	t := faellig(p.Zeit, letzte, jetzt)
+	if p.NichtNachholen && jetzt.Sub(t) > kulanz && t.Unix() != vorgemerkt {
+		return t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+// vormerken hält Termine fest, die während einer laufenden Aufgabe eintreten.
+func (a *Agent) vormerken(z Zustand, jetzt time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, p := range z.Plaene {
+		if t := p.termin(z.Letzte[p.Name], a.vorgemerkt[p.Name], jetzt); p.Aktiv && !t.After(jetzt) {
+			if a.vorgemerkt == nil {
+				a.vorgemerkt = map[string]int64{}
+			}
+			a.vorgemerkt[p.Name] = t.Unix()
+		}
+	}
+}
+
+func (a *Agent) naechster(p Plan, z Zustand, jetzt time.Time) time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return p.termin(z.Letzte[p.Name], a.vorgemerkt[p.Name], jetzt)
+}
+
 // Starten startet Proxy, Zeitplan und Kontakt zum Node.
 func (a *Agent) Starten(ctx context.Context) error {
 	if err := a.proxyStarten(ctx); err != nil {
 		return err
 	}
+	a.nachUpdate(ctx)
 	go func() {
 		a.melden(ctx)
 		t := time.NewTicker(a.Takt)
@@ -459,6 +501,7 @@ func (a *Agent) Starten(ctx context.Context) error {
 			case <-t.C:
 				a.melden(ctx)
 				a.planen(ctx)
+				a.autoUpdate(ctx)
 			}
 		}
 	}()
@@ -469,6 +512,7 @@ func (a *Agent) planen(ctx context.Context) {
 	// Die Sperre bleibt von der Prüfung bis zum Ende der Sicherung. Sonst liefe
 	// eine Sicherung doppelt, die inzwischen von Hand gestartet wurde.
 	if !a.arbeit.TryLock() {
+		a.vormerken(a.lies(), time.Now())
 		return
 	}
 	uebergeben := false
@@ -483,7 +527,7 @@ func (a *Agent) planen(ctx context.Context) {
 	}
 	jetzt := time.Now()
 	for _, p := range z.Plaene {
-		if p.Aktiv && !faellig(p.Zeit, z.Letzte[p.Name], jetzt).After(jetzt) && jetzt.Unix()-z.Versuch[p.Name] >= 1800 {
+		if p.Aktiv && !a.naechster(p, z, jetzt).After(jetzt) && jetzt.Unix()-z.Versuch[p.Name] >= 1800 {
 			if a.nodeDa(ctx) { // unterwegs: warten, bis das Gerät wieder zu Hause ist
 				uebergeben = true
 				go func() {
@@ -511,7 +555,7 @@ func (a *Agent) melden(ctx context.Context) {
 	m := protokoll.Meldung{Version: a.Version, Eingerichtet: z.RepoBereit && z.Bestaetigt, Schluessel: base64.StdEncoding.EncodeToString(ed25519.PrivateKey(z.SignKey).Public().(ed25519.PublicKey))}
 	for _, p := range z.Plaene {
 		if p.Aktiv {
-			m.Plaene = append(m.Plaene, protokoll.Plan{Name: p.Name, Zeit: p.Zeit, Letzte: z.Letzte[p.Name], Naechste: faellig(p.Zeit, z.Letzte[p.Name], jetzt).Unix()})
+			m.Plaene = append(m.Plaene, protokoll.Plan{Name: p.Name, Zeit: p.Zeit, Letzte: z.Letzte[p.Name], Naechste: a.naechster(p, z, jetzt).Unix()})
 		}
 	}
 	var an protokoll.Antwort
@@ -541,6 +585,7 @@ func (a *Agent) melden(ctx context.Context) {
 			}
 		})
 	}
+	a.angebot(an.AgentVersion)
 	a.berichteSenden(ctx)
 	for _, x := range an.Auftraege {
 		a.auftrag(ctx, x.Art)

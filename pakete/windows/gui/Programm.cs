@@ -19,6 +19,9 @@ namespace TandemBackup {
   static class Programm {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+    // Nach einem Update startet sich das Programm in der neuen Fassung, mit denselben Rechten wie bisher.
+    public static bool NeuStarten;
+
     [STAThread]
     static void Main(string[] arg) {
       SetProcessDPIAware();
@@ -31,6 +34,7 @@ namespace TandemBackup {
         if (!neu) { if (fenster) MessageBox.Show(Texte.T("Das Fenster ist schon geöffnet."), "TandemBackup"); return; }
         if (fenster) Application.Run(new Fenster()); else Application.Run(new Symbol());
       }
+      if (NeuStarten) try { Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, fenster ? "--einstellungen" : "") { UseShellExecute = false }); } catch (Win32Exception) { }
     }
 
     // „runas“ löst die Abfrage der Benutzerkontensteuerung aus.
@@ -42,10 +46,10 @@ namespace TandemBackup {
 
   public class Symbol : ApplicationContext {
     readonly NotifyIcon icon = new NotifyIcon();
-    readonly ToolStripMenuItem lage = new ToolStripMenuItem { Enabled = false }, sichern = new ToolStripMenuItem();
+    readonly ToolStripMenuItem lage = new ToolStripMenuItem { Enabled = false }, sichern = new ToolStripMenuItem(), update = new ToolStripMenuItem { Visible = false };
     readonly System.Windows.Forms.Timer uhr = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly Icon gut = Bild(Color.FromArgb(24, 128, 72)), warn = Bild(Color.FromArgb(200, 120, 0)), schlecht = Bild(Color.FromArgb(190, 40, 40));
-    bool gemeldet, fragt;
+    bool gemeldet, fragt; string version = "", angeboten = "";
 
     public Symbol() {
       var menu = new ContextMenuStrip();
@@ -55,7 +59,8 @@ namespace TandemBackup {
       };
       var oeffnen = new ToolStripMenuItem(Texte.T("TandemBackup öffnen …")); oeffnen.Font = new Font(oeffnen.Font, FontStyle.Bold); oeffnen.Click += (s, e) => Programm.OeffneFenster();
       var ende = new ToolStripMenuItem(Texte.T("Symbol ausblenden")); ende.Click += (s, e) => { icon.Visible = false; ExitThread(); };
-      menu.Items.AddRange(new ToolStripItem[] { lage, new ToolStripSeparator(), oeffnen, sichern, new ToolStripSeparator(), ende });
+      menu.Items.AddRange(new ToolStripItem[] { lage, new ToolStripSeparator(), oeffnen, sichern, update, new ToolStripSeparator(), ende });
+      update.Click += (s, e) => Programm.OeffneFenster();
       menu.Opening += (s, e) => Frage();
       icon.ContextMenuStrip = menu; icon.Icon = warn; icon.Text = "TandemBackup"; icon.Visible = true;
       icon.DoubleClick += (s, e) => Programm.OeffneFenster();
@@ -79,13 +84,18 @@ namespace TandemBackup {
     async void Frage() {
       if (fragt) return;
       fragt = true;
-      string text; int stufe; bool bereit = false;
-      try { var z = new Werte(await Agent.Hole("/api/status")); stufe = Deute(z, Texte.Jetzt, out text); bereit = z.Ja("eingerichtet") && z.Ja("plan") && !z.Ja("aktiv"); }
+      string text, neu = ""; int stufe; bool bereit = false;
+      try { var z = new Werte(await Agent.Hole("/api/status")); stufe = Deute(z, Texte.Jetzt, out text); neu = z.Text("update");
+        if (version != "" && z.Text("version") != version) { Programm.NeuStarten = true; icon.Visible = false; ExitThread(); return; }
+        version = z.Text("version"); bereit = z.Ja("eingerichtet") && z.Ja("plan") && !z.Ja("aktiv"); }
       catch (AgentFehler x) { stufe = 2; text = Texte.Ts(x.Message); }
       fragt = false;
       icon.Icon = stufe == 0 ? gut : stufe == 1 ? warn : schlecht;
       string t = "TandemBackup: " + text; icon.Text = t.Length > 63 ? t.Substring(0, 62) + "…" : t; // Grenze von Windows
       lage.Text = text; sichern.Enabled = bereit;
+      update.Visible = neu != ""; update.Text = Texte.T("Update auf {0} installieren …", neu);
+      if (neu != "" && neu != angeboten) Melde(ToolTipIcon.Info, Texte.T("Version {0} ist verfügbar.", neu));
+      angeboten = neu;
       if (stufe == 2 && !gemeldet) Melde(ToolTipIcon.Warning, text);
       gemeldet = stufe == 2;
     }

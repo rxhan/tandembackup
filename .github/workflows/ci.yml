@@ -21,7 +21,8 @@ jobs:
         with: { version: v2.16.0 }
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: GOOS=windows go vet ./cmd/agent
-      - run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --ignore tandembackup --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD
+      # Die drei weiteren Ausnahmen sind Apache-2.0 (von Hand geprüft), ihre LICENSE-Datei enthält nur die Kurzform.
+      - run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --ignore tandembackup --ignore github.com/cyberphone/json-canonicalization --ignore github.com/in-toto/attestation --ignore github.com/in-toto/in-toto-golang --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD
       - run: sh test/versionen.sh
   oberflaeche:
     runs-on: ubuntu-latest
@@ -63,7 +64,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: docker build --target pakete -o ausgabe .
-      - run: test/pakete.sh ausgabe && test/windows-wine.sh ausgabe && test/install.sh
+      - run: test/pakete.sh ausgabe && test/install.sh
+      - run: docker build --target pakete --build-arg VERSION=9.9.9 -o neu . && NEU=neu test/windows-wine.sh ausgabe
+      # Updates aus dem Agent auf das echte, signierte Release 0.1.0-beta.1
+      - run: SIGNIERT=1 test/windows-wine.sh ausgabe
+      - run: test/agent-update.sh ausgabe && AUTO=1 test/agent-update.sh ausgabe
   installation:
     # Wegwerf-Maschine: Hier darf der Node wirklich im Host-Netz starten.
     runs-on: ubuntu-latest

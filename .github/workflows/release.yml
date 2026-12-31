@@ -4,7 +4,39 @@ on:
   push: { tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"] }
 permissions: {}
 jobs:
+  # Zuerst die Pakete: Der Node liefert genau die signierten Dateien samt Herkunftsnachweis aus.
+  # Der Agent prüft vor jedem Update Repository, Name dieses Ablaufs und Tag, siehe internal/herkunft.
+  pakete:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          docker build --target pakete --build-arg "VERSION=${GITHUB_REF_NAME#v}" -o ausgabe .
+          docker build --target download --build-arg "VERSION=${GITHUB_REF_NAME#v}" -o download .
+          sudo chown -R "$USER" ausgabe download; test/pakete.sh ausgabe
+          cmp ausgabe/tandembackup-agent-setup.exe download/tandembackup-agent-setup.exe
+          for a in amd64 arm64; do cmp ausgabe/tandembackup-agent_*_$a.deb download/tandembackup-agent_$a.deb; done
+          [ "$(cat download/VERSION)" = "${GITHUB_REF_NAME#v}" ]
+          pakete/startpaket.sh ausgabe "${GITHUB_REF_NAME#v}"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: { path: ., format: spdx-json, output-file: ausgabe/sbom.spdx.json, upload-artifact: false, upload-release-assets: false }
+      - run: cd ausgabe && rm SHA256SUMS && sha256sum -- * >SHA256SUMS
+      - id: nachweis
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: "ausgabe/*" }
+      - run: cp "$NACHWEIS" download/tandembackup-agent.sigstore.json
+        env: { NACHWEIS: "${{ steps.nachweis.outputs.bundle-path }}" }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod }
+      - run: go run ./internal/herkunft/pruefen download "${GITHUB_REF_NAME#v}" # so prüft auch der Agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: download, path: download, if-no-files-found: error, retention-days: 3 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: ausgabe, path: ausgabe, if-no-files-found: error, retention-days: 3 }
   images:
+    needs: pakete
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, id-token: write, attestations: write }
     strategy:
@@ -21,12 +53,16 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: download, path: download }
       - id: bau
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: .
           target: ${{ matrix.ziel }}
           platforms: linux/amd64,linux/arm64
           push: true
+          build-contexts: download=./download
           sbom: true
           tags: ${{ steps.v.outputs.tags }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -35,23 +71,15 @@ jobs:
             UPDATE_URL=https://api.github.com/repos/${{ github.repository }}/releases/latest
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with: { subject-name: "${{ steps.v.outputs.bild }}", subject-digest: "${{ steps.bau.outputs.digest }}", push-to-registry: true }
-  pakete:
+  entwurf:
     needs: images
     runs-on: ubuntu-latest
-    permissions: { contents: write, id-token: write, attestations: write }
+    permissions: { contents: write }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ausgabe, path: ausgabe }
       - run: |
-          docker build --target pakete --build-arg "VERSION=${GITHUB_REF_NAME#v}" -o ausgabe .
-          sudo chown -R "$USER" ausgabe; test/pakete.sh ausgabe
-          pakete/startpaket.sh ausgabe "${GITHUB_REF_NAME#v}"
-      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with: { path: ., format: spdx-json, output-file: ausgabe/sbom.spdx.json, upload-artifact: false, upload-release-assets: false }
-      - run: cd ausgabe && rm SHA256SUMS && sha256sum -- * >SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with: { subject-path: "ausgabe/*" }
-      - run: |
+          (cd ausgabe && sha256sum -c SHA256SUMS)
           case $GITHUB_REF_NAME in *-*) vor=--prerelease ;; *) vor= ;; esac
-          gh release create "$GITHUB_REF_NAME" ausgabe/* --draft --generate-notes $vor
+          gh release create "$GITHUB_REF_NAME" ausgabe/* -R "$GITHUB_REPOSITORY" --draft --generate-notes $vor
         env: { GH_TOKEN: "${{ github.token }}" }

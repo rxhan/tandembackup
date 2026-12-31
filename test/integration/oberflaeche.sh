@@ -7,6 +7,7 @@ in_ geraet sh -c 'mkdir -p /quelle/Fotos; echo hallo >/quelle/Fotos/a.txt; head 
 docker exec -d $P-geraet sh -c 'tandembackup-agent dienst >/tmp/agent.log 2>&1'
 CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //')
 BILDER=${BILDER:-$T/bilder}; mkdir -p "$BILDER"; chmod 777 "$BILDER"
+rm -f "$BILDER"/{code.txt,geraet-fertig,einladung.txt,antwort.txt}
 # Der Browser läuft im Netz des Geräts: So erreicht er den Node wie jedes Gerät im Heimnetz.
 start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e IP4="$IP4" -e WEB=$WEB tandembackup-browser:dev
 b() { docker exec $P-browser node t/test.mjs "$@"; }
@@ -29,7 +30,6 @@ am_geraet() {
   pruef "Gerät: Einrichtung im Terminal abgeschlossen" sh -c "docker exec $P-geraet tandembackup-agent plaene | grep -q 'Daten.*20:00.*/quelle'"
   touch "$BILDER/geraet-fertig"
 }
-rm -f "$BILDER"/{code.txt,geraet-fertig,einladung.txt,antwort.txt}
 ( FEHLER=0; am_geraet >"$T/dialogpruefung" 2>&1 || echo "FAIL Dialog am Gerät" >>"$T/dialogpruefung"; touch "$BILDER/geraet-fertig" ) & DIALOG=$!
 b assistent | tee "$T/b1"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b1"))); grep -q '^FERTIG' "$T/b1" || bad "Browserlauf abgebrochen"
 wait $DIALOG; cat "$T/dialogpruefung"; n=$(grep -c '^FAIL' "$T/dialogpruefung"); FEHLER=$((FEHLER+n)); [ $n = 0 ] || cat "$T/dialog"
@@ -87,6 +87,9 @@ in_ geraet sh -c 'printf x >"$(printf "/quelle/Fotos/b\033[31mse")"'; VORHER=$(g
 neuer() { [ "$(g geraet staende | wc -l)" -gt $VORHER ] && ruhig; }; warte 40 neuer || bad "Sicherung über die Kommandozeile"
 steuer() { g geraet dateien "$(g geraet staende | awk 'NR==2{print $1}')" /quelle/Fotos >"$T/namen"; grep -qF 'b?[31mse' "$T/namen" && ! grep -q $'\033' "$T/namen"; }
 pruef "Steuerzeichen in Dateinamen erreichen das Terminal nicht" steuer
+holt() { docker exec $P-geraet tandembackup-agent api GET /api/zustand | feld '.plaene[]|select(.name=="Daten").nicht_nachholen'; }
+pruef "Nachholen ist üblich" [ "$(holt)" = false ]
+g geraet nachholen aus Daten >/dev/null; pruef "Nachholen ausgeschaltet" [ "$(holt)" = true ]
 g geraet plan-aus Daten >/dev/null; pruef "Plan ausgeschaltet" sh -c "docker exec $P-geraet tandembackup-agent plaene | grep -q 'Daten.*aus'"
 g geraet plan-loeschen Daten >/dev/null; pruef "Plan gelöscht" sh -c "! docker exec $P-geraet tandembackup-agent plaene | grep -q Daten"
 pruef "ohne root kein Zugriff" sh -c "! docker exec -u nobody $P-geraet tandembackup-agent zustand 2>$T/nobody && grep -q sudo $T/nobody"
