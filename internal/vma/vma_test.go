@@ -21,7 +21,7 @@ func erzeuge(platten [][]byte, saat uint64, name string) []byte {
 	binary.BigEndian.PutUint32(h[48:], dateikopf)
 	binary.BigEndian.PutUint32(h[52:], 64)
 	binary.BigEndian.PutUint32(h[56:], uint32(len(h))) //nolint:gosec // klein
-	h[dateikopf+1] = byte(len(name) + 1)
+	h[dateikopf+1] = byte(len(name) + 1)               //nolint:gosec // kurzer Name
 	copy(h[dateikopf+3:], name)
 	var aus bytes.Buffer
 	type c struct{ g, nr int }
