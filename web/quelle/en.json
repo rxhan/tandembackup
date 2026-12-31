@@ -440,6 +440,8 @@
  "Der Speicherort liegt auf einer SD-Karte. Sie verschleißt schnell. Bitte eine SSD oder Festplatte anschließen und TB_SPEICHER in der Datei .env anpassen.": "The storage location is on an SD card. It wears out quickly. Please connect an SSD or hard disk and adjust TB_SPEICHER in the .env file.",
  "Es sind nur {0} GB frei. Bitte einen größeren Datenträger verwenden.": "Only {0} GB are free. Please use a larger disk.",
  "{0} GB frei. Achtung: Der Ordner liegt auf dem Systemdatenträger. Falls du eine externe Platte nutzen willst, ist sie nicht eingehängt.": "{0} GB free. Caution: the folder is on the system disk. If you want to use an external disk, it is not mounted.",
+ "Sicherung „{0}“ lief gerade schon, kein zweiter Start.": "Backup “{0}” had just run, not started again.",
+ "Befehl fehlt": "Command missing",
  "Der Backup-Datenträger ist voll. Neue Sicherungen scheitern, vorhandene bleiben erhalten.": "The backup disk is full. New backups fail, existing ones are kept.",
  "{0} GB frei. Der Datenträger ist geeignet.": "{0} GB free. The disk is suitable.",
  "Noch kein Zertifikat vorhanden. Das Ausstellen dauert nach dem Eintragen des API-Keys einige Minuten.": "No certificate yet. Issuing it takes a few minutes after entering the API key.",

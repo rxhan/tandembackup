@@ -66,6 +66,8 @@ jobs:
       - run: docker build --target pakete -o ausgabe .
       - run: test/pakete.sh ausgabe && test/install.sh
       - run: docker build --target pakete --build-arg VERSION=9.9.9 -o neu . && NEU=neu test/windows-wine.sh ausgabe
+      # VM-Sicherungen mit dem echten „vma“ von Proxmox
+      - run: tar xzf ausgabe/tandembackup-agent_*_linux_amd64.tar.gz -C /tmp && test/vma.sh "$(find /tmp -name tandembackup-agent -type f 2>/dev/null | head -1)"
       # Updates aus dem Agent auf das echte, signierte Release 0.1.0-beta.1
       - run: SIGNIERT=1 test/windows-wine.sh ausgabe
       - run: test/agent-update.sh ausgabe && AUTO=1 test/agent-update.sh ausgabe

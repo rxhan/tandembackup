@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"tandembackup/internal/protokoll"
+	"tandembackup/internal/vma"
 )
 
 // Gast ist eine VM oder ein Container auf dem Proxmox-Host.
@@ -78,8 +80,15 @@ func (a *Agent) sicherePVE(ctx context.Context, p Plan, b *protokoll.Bericht) er
 			continue
 		}
 		a.anteil(0, g.Typ+" "+g.ID+" "+g.Name)
-		if err := a.backup(ctx, b, p.Name, []string{"--tag", "gast:" + g.ID, "--stdin-filename", pveDatei(g.Typ, g.ID), "--stdin-from-command", "--",
-			vzdumpBefehl, g.ID, "--stdout", "--mode", "snapshot", "--compress", "0", "--quiet", "1"}); err != nil {
+		arg := []string{"--tag", "gast:" + g.ID, "--stdin-filename", pveDatei(g.Typ, g.ID), "--stdin-from-command", "--"}
+		if g.Typ == "qemu" { // Der Agent ruft sich selbst als Filter auf, siehe VMAStrom.
+			ich, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			arg = append(arg, ich, "vma-strom")
+		}
+		if err := a.backup(ctx, b, p.Name, append(arg, vzdumpBefehl, g.ID, "--stdout", "--mode", "snapshot", "--compress", "0", "--quiet", "1")); err != nil {
 			if codeVon(err) == "platte_voll" { // alles Weitere würde nur neue Reste hochladen
 				return err
 			}
@@ -102,6 +111,36 @@ func (a *Agent) sicherePVE(ctx context.Context, p Plan, b *protokoll.Bericht) er
 		return resticFehler{"vm", strings.Join(fehl, "; ")}
 	}
 	return nil
+}
+
+// VMAStrom führt vzdump aus und schreibt dessen Ausgabe geordnet weiter, damit
+// restic unveränderte Teile der VM wiedererkennt. Jeder Fehler muss zum Aufrufer:
+// Nur dann legt restic keinen halben Snapshot an.
+func VMAStrom(ctx context.Context, w io.Writer, arg []string) error {
+	if len(arg) == 0 {
+		return errors.New("Befehl fehlt")
+	}
+	ctx, halt := context.WithCancel(ctx)
+	defer halt()
+	c := exec.CommandContext(ctx, arg[0], arg[1:]...) //nolint:gosec // Aufruf durch den eigenen Dienst
+	c.Cancel = func() error { return beende(c.Process) }
+	c.WaitDelay = 30 * time.Second
+	c.Stderr = os.Stderr
+	p, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := c.Start(); err != nil {
+		return err
+	}
+	err = vma.Ordnen(w, p)
+	if err != nil {
+		halt()
+	}
+	if e := c.Wait(); err == nil && e != nil {
+		return fmt.Errorf("vzdump: %w", e)
+	}
+	return err
 }
 
 // PVEAuftrag beschreibt die Wiederherstellung einer VM unter neuer ID.

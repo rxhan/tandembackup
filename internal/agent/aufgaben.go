@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -54,10 +55,21 @@ func (a *Agent) anteil(f float64, details string) {
 	a.mu.Unlock()
 }
 
-// Sichern führt einen Sicherungsplan aus.
-func (a *Agent) Sichern(ctx context.Context, p Plan) {
+func (a *Agent) erfolgsstand() map[string]int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return maps.Clone(a.erfolge)
+}
+
+// Sichern führt einen Sicherungsplan auf Wunsch aus. stand zählt seine Erfolge beim
+// Klick: Wurde er fertig, während der Auftrag wartete, wäre ein zweiter Lauf doppelt.
+func (a *Agent) Sichern(ctx context.Context, p Plan, stand int) {
 	a.arbeit.Lock()
 	defer a.arbeit.Unlock()
+	if a.erfolgsstand()[p.Name] != stand {
+		a.notiz(true, "Sicherung „"+p.Name+"“ lief gerade schon, kein zweiter Start.")
+		return
+	}
 	a.sichere(ctx, p)
 }
 
@@ -88,6 +100,12 @@ func (a *Agent) sichere(ctx context.Context, p Plan) {
 		}
 		if err == nil || codeVon(err) == "unvollstaendig" { // Snapshot ist trotzdem entstanden
 			_ = a.aendere(func(z *Zustand) { z.Letzte[p.Name] = time.Now().Unix() })
+			a.mu.Lock()
+			if a.erfolge == nil {
+				a.erfolge = map[string]int{}
+			}
+			a.erfolge[p.Name]++
+			a.mu.Unlock()
 		}
 		if codeVon(err) == "platte_voll" {
 			_ = a.aendere(func(z *Zustand) { z.Versuch[p.Name] = time.Now().Add(vollAbstand - versuchAbstand).Unix() })

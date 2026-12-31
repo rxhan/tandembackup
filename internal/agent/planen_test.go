@@ -154,3 +154,21 @@ func TestAlterPlanHoltNach(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+// Ein Klick auf „Jetzt sichern“ während der Plan läuft darf keinen zweiten Lauf ergeben.
+func TestKeinDoppelterLauf(t *testing.T) {
+	a, versuche := testAgent(t, func(*Agent) {})
+	p := a.lies().Plaene[0]
+	stand := a.erfolgsstand()
+	a.mu.Lock()
+	a.erfolge = map[string]int{p.Name: 1} // Der Plan wurde fertig, während der Auftrag wartete.
+	a.mu.Unlock()
+	a.Sichern(context.Background(), p, stand[p.Name])
+	if n := versuche.Load(); n != 0 {
+		t.Fatal("doppelt gesichert")
+	}
+	a.Sichern(context.Background(), p, a.erfolgsstand()[p.Name])
+	if n := versuche.Load(); n != 1 {
+		t.Fatal("ein neuer Auftrag muss laufen:", n)
+	}
+}

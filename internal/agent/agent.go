@@ -93,6 +93,7 @@ type Agent struct {
 	fenster     string
 	kontakt     int64
 	nodeFehler  string
+	erfolge     map[string]int   // Plan → gelungene Sicherungen seit dem Start
 	vorgemerkt  map[string]int64 // Plan → Termin, den eine andere Aufgabe aufhält
 	neueVersion string           // Hinweis des Nodes
 	Takt        time.Duration
@@ -603,10 +604,11 @@ func (a *Agent) auftrag(ctx context.Context, art string) bool {
 	}
 	switch art {
 	case protokoll.Sicherung:
+		stand := a.erfolgsstand()
 		go func() {
 			for _, p := range z.Plaene {
 				if p.Aktiv {
-					a.Sichern(ctx, p)
+					a.Sichern(ctx, p, stand[p.Name])
 				}
 			}
 		}()
