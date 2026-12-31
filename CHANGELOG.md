@@ -3,6 +3,8 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.0-beta.3] – 2026-12-31
 ### Behoben
 - Voller Datenträger: Der Agent bricht sofort ab, nennt die Ursache und versucht es nach Plan erst nach sechs Stunden erneut statt alle 30 Minuten.
 - Jede fehlgeschlagene Sicherung steht im Verlauf, auch wenn sie sich wiederholt. Benachrichtigt wird höchstens einmal je Stunde.
