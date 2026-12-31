@@ -4,7 +4,7 @@
 
 Zwei Haushalte sichern ihre Geräte zu Hause und bewahren gegenseitig eine verschlüsselte Kopie auf. Brennt es bei einem, liegt beim anderen noch alles. Lesen kann der andere nichts davon. Der jeweils andere Haushalt heißt hier Tandempartner, kurz Partner.
 
-> **Vorabversion.** Automatisch getestet mit zwei Nodes in Containern. Auf echtem Raspberry Pi, Windows, Proxmox VE und Android noch nicht erprobt, siehe [Manuelle Tests](docs/MANUELLE-TESTS.md). Bitte noch nicht als einzige Sicherung nutzen.
+> **Beta.** Automatisch getestet mit zwei Nodes in Containern. Auf echten Geräten liefen bisher zwei Nodes mit Debian 13 (amd64) im selben Heimnetz und die Sicherung eines Windows-Rechners. Raspberry Pi, Proxmox VE, Android und zwei getrennte Standorte sind noch nicht erprobt, siehe [Manuelle Tests](docs/MANUELLE-TESTS.md). Bitte noch nicht als einzige Sicherung nutzen.
 
 ![Übersicht mit Geräten, Datenverkehr und Speicherplatz](docs/bilder/uebersicht.png)
 *Beispieldaten*
@@ -26,7 +26,7 @@ Gespeichert wird im Format von [restic](https://restic.net). Im Notfall genügen
 ## Schnellstart
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/tandembackup-node.tar.gz | tar xz
+curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.1/tandembackup-node.tar.gz | tar xz
 sudo tandembackup/install.sh /mnt/backup
 ```
 
@@ -35,6 +35,14 @@ Das Skript prüft die Voraussetzungen, startet den Node und zeigt Adresse und Ei
 | Assistent | Handy, dunkel |
 |---|---|
 | ![Assistent, Schritt Domain](docs/bilder/assistent.png) | ![Übersicht auf dem Handy](docs/bilder/handy.png) |
+
+Unter Windows sitzt TandemBackup als Symbol im Infobereich. Das Fenster öffnet sich erst nach der Abfrage von Windows:
+
+| Übersicht | Dateien wiederherstellen |
+|---|---|
+| ![Windows-Programm, Übersicht](docs/bilder/windows-uebersicht.png) | ![Windows-Programm, Wiederherstellen](docs/bilder/windows-wiederherstellen.png) |
+
+*Beispieldaten, aufgenommen unter Wine. Unter Windows 10 und 11 sehen Rahmen und Schrift etwas anders aus.*
 
 ## Ehrliche Grenzen
 

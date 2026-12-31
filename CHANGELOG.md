@@ -3,6 +3,10 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.0-beta.1] – 2026-12-31
+Erste Beta. Bitte noch nicht als einzige Sicherung nutzen.
+
 ### Neu
 - Verbindung zwischen zwei Nodes: WireGuard über IPv6, eigene nftables-Tabelle, Prüfung der Absenderadresse.
 - DynDNS und Zertifikate über die IONOS-API, nur mit dem API-Key. Ein Zertifikat gilt immer nur für die genaue Adresse der Weboberfläche.

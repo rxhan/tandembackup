@@ -1,7 +1,9 @@
 #!/bin/sh
 # Läuft im Docker-Build: erzeugt aus /ein die Pakete in /aus.
 set -eu
-V=$(echo "${VERSION#v}" | sed 's/^[^0-9].*$/0.0.0~&/')
+V=$(echo "${VERSION#v}" | sed 's/^[^0-9].*$/0.0.0-&/')
+N=$V # für Dateinamen
+V=$(echo "$V" | sed 's/-/~/') # So gilt 1.0.0~beta.1 für apt als älter als 1.0.0
 umask 022; mkdir -p /aus
 for a in amd64 arm64; do
 	w=/tmp/$a; d=$w/usr/share/doc/tandembackup-agent
@@ -24,8 +26,8 @@ for a in amd64 arm64; do
 		 Der Agent verschlüsselt mit restic auf dem Gerät und verbindet sich nur
 		 nach außen. Bedient wird er über die Kommandozeile.
 	C
-	dpkg-deb --root-owner-group --build $w /aus/tandembackup-agent_${V}_$a.deb
-	t=/tmp/tar/tandembackup-agent_${V}_linux_$a; mkdir -p $t
+	dpkg-deb --root-owner-group --build $w /aus/tandembackup-agent_${N}_$a.deb
+	t=/tmp/tar/tandembackup-agent_${N}_linux_$a; mkdir -p $t
 	cp $w/usr/bin/tandembackup-agent $w/usr/lib/tandembackup-agent/restic linux/tandembackup-agent.service /ein/LICENSE /ein/LICENSE.restic $t/
 	tar czf /aus/$(basename $t).tar.gz --owner 0 --group 0 -C /tmp/tar $(basename $t)
 done

@@ -4,7 +4,7 @@
 
 Two households back up their devices at home and keep an encrypted copy for each other. If one home burns down, the other still has everything, without being able to read any of it. The two households are called backup partners here.
 
-> **Pre-release.** Tested automatically with two nodes in containers. Not yet tried on a real Raspberry Pi, Windows, Proxmox VE or Android device, see [manual tests](docs/MANUELLE-TESTS.md) (German). Please do not rely on it as your only backup yet.
+> **Beta.** Tested automatically with two nodes in containers. On real devices, so far two nodes with Debian 13 (amd64) on the same home network and the backup of one Windows computer have been run. Raspberry Pi, Proxmox VE, Android and two separate sites have not been tried yet, see [manual tests](docs/MANUELLE-TESTS.md) (German). Please do not rely on it as your only backup yet.
 
 ![Overview with devices, traffic and disk space](docs/bilder/uebersicht.png)
 *Sample data. The interface is available in German and English.*
@@ -26,11 +26,19 @@ Data is stored in the format of [restic](https://restic.net). In an emergency, o
 ## Quick start
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/latest/download/tandembackup-node.tar.gz | tar xz
+curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.1/tandembackup-node.tar.gz | tar xz
 sudo tandembackup/install.sh /mnt/backup
 ```
 
 The script checks the requirements, starts the node and shows its address and a one-time code. The setup assistant in the browser explains the rest. The detailed [manual](docs/HANDBUCH.md) is in German only for now.
+
+On Windows, TandemBackup sits in the notification area. Its window only opens after the Windows permission prompt:
+
+| Overview | Restoring files |
+|---|---|
+| ![Windows program, overview](docs/bilder/windows-uebersicht.png) | ![Windows program, restore](docs/bilder/windows-wiederherstellen.png) |
+
+*Sample data, captured under Wine. Window frame and font look slightly different on Windows 10 and 11. The program is available in German and English.*
 
 ## Honest limits
 

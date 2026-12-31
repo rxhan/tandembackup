@@ -41,6 +41,9 @@ Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 
 - **Proxmox VE:** wie Debian, auf dem Host. `einrichten` bietet einen Plan für alle VMs an, einzelne wählt `plan-vm`. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
 - **Android:** siehe unten.
 
+![Windows-Programm, Sicherungspläne](bilder/windows-plaene.png)
+*Sicherungspläne im Windows-Programm, Beispieldaten*
+
 ### Kommandozeile (Linux, Proxmox VE)
 
 Alle Befehle brauchen `sudo`, `tandembackup-agent hilfe` zeigt die vollständige Liste.
@@ -57,7 +60,7 @@ Der Agent öffnet keinen Port. Seinen Socket in `/var/lib/tandembackup-agent` er
 
 Der Agent erzeugt das **Notfallblatt**. Zweimal drucken und getrennt aufbewahren. Erst nach Eingabe des Prüfcodes vom Blatt beginnen die Sicherungen.
 
-Der Node liefert die Pakete im Heimnetz ohne Anmeldung aus. Wer ihm dabei nicht vertrauen will, nimmt sie aus einem Release auf GitHub (sobald es eines gibt) und prüft sie: `sha256sum -c SHA256SUMS --ignore-missing` und `gh attestation verify <Datei> --repo rxhan/tandembackup`.
+Der Node liefert die Pakete im Heimnetz ohne Anmeldung aus. Wer ihm dabei nicht vertrauen will, nimmt sie aus einem Release auf GitHub und prüft sie: `sha256sum -c SHA256SUMS --ignore-missing` und `gh attestation verify <Datei> --repo rxhan/tandembackup`.
 
 ### Android
 
@@ -81,6 +84,8 @@ Ohne Root enthalten sind Fotos, Videos, Downloads und andere freie Ordner. Nicht
     sudo tandembackup-agent staende
     sudo tandembackup-agent dateien STAND /home
     sudo tandembackup-agent wiederherstellen STAND --ziel /tmp/zurueck /home/bilder
+
+![Windows-Programm, Wiederherstellen](bilder/windows-wiederherstellen.png)
 
 **VM oder Container:** auf dem Proxmox-Host `sudo tandembackup-agent vm-wiederherstellen STAND NEUE-ID SPEICHER`. Es entsteht immer eine neue VM mit neuer ID.
 
