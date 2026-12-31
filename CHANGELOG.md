@@ -3,6 +3,10 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+### Geändert
+- Proxmox VE: VM-Sicherungen werden vor dem Speichern sortiert. Unveränderte Daten einer VM brauchen dadurch bei der nächsten Sicherung kaum noch Platz. Die erste Sicherung nach dem Update speichert die VM noch einmal ganz.
+### Behoben
+- „Jetzt sichern“ startet keinen zweiten Lauf mehr, wenn derselbe Plan gerade fertig wird.
 
 ## [0.1.0-beta.3] – 2026-12-31
 ### Behoben

@@ -60,6 +60,10 @@ Der Agent öffnet keinen Port. Seinen Socket in `/var/lib/tandembackup-agent` er
 
 War das Gerät zur geplanten Zeit aus, im Ruhezustand oder unterwegs, startet die Sicherung, sobald es wieder läuft und den Node erreicht. Das lässt sich je Plan abschalten: unter Windows mit dem Haken „Nachholen, wenn das Gerät dann aus oder unterwegs war“, sonst mit `sudo tandembackup-agent nachholen aus NAME`. Dann beginnt eine Sicherung höchstens eine Stunde nach der geplanten Zeit, sonst erst am nächsten Tag. Wartet sie nur auf eine andere Aufgabe des Agents, läuft sie trotzdem.
 
+### Platz für VMs
+
+Die erste Sicherung einer VM braucht etwa so viel Platz wie ihre belegten Daten nach Komprimierung, jede weitere nur die Änderungen. Der Agent sichert nur Gäste des eigenen Hosts. In einem Cluster braucht jeder Host einen Agent.
+
 ### Datenträger voll
 
 Der Node lässt immer 1 GB frei. Ist der Rest belegt, scheitern neue Sicherungen, vorhandene bleiben erhalten. Nach Plan versucht es das Gerät dann nach sechs Stunden erneut, „Jetzt sichern“ geht sofort. Eine abgebrochene Sicherung hinterlässt Reste. „Aufräumen“ entfernt sie, der Platz wird aber erst frei, wenn der Rückfallstand abläuft (üblich 14 Tage). Plane deshalb vor der ersten Sicherung einer VM genug Platz ein, auf beiden Nodes.

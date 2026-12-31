@@ -220,7 +220,7 @@ Vorschlag: Der Agent merkt sich die lokale Adresse des Nodes und stellt `restic`
 
 ## 7. Geräte
 
-- **Proxmox VE:** `vzdump --stdout` je Gast direkt in `restic`, ein Snapshot je VM. Ohne Proxmox Backup Server wird jede VM bei jeder Sicherung ganz gelesen. Proxmox hat seit August 2026 eine offizielle arm64-Ausgabe von VE, die Raspberry Pi nicht unterstützt; ein offizieller Backup Server für arm64 ist nicht angekündigt **[Quelle]**. Der Ausschluss bleibt richtig.
+- **Proxmox VE:** `vzdump --stdout` je Gast direkt in `restic`, ein Snapshot je VM. Bei VMs steht `internal/vma` dazwischen: Proxmox schreibt alle 3,8 MB eine zufällige Kennung und wechselt die Reihenfolge der Blöcke, restic erkennt deshalb wenig wieder. Der Filter sortiert und setzt eine feste Kennung. Die Datei bleibt eine normale VMA für `qmrestore`, `test/vma.sh` prüft das mit dem Programm von Proxmox. Unvollständige oder beschädigte Ströme brechen die Sicherung ab. Ohne Proxmox Backup Server wird jede VM bei jeder Sicherung ganz gelesen. Proxmox hat seit August 2026 eine offizielle arm64-Ausgabe von VE, die Raspberry Pi nicht unterstützt; ein offizieller Backup Server für arm64 ist nicht angekündigt **[Quelle]**. Der Ausschluss bleibt richtig.
 - **Gleichzeitige Sicherungen:** Sichern zwei Geräte zur selben Zeit dieselben neuen Daten, speichert restic sie doppelt. Das nächste Aufräumen entfernt die Dopplung **[belegt]**.
 - **Android:** ResticDroid 0.4.0 (F-Droid, GPL-3.0, ab Android 8) unterstützt REST-Server, Zeitplan und WLAN-Bedingung **[Quelle]**.
   - Die App führt nach jeder Sicherung selbst `forget` aus, je nach Einstellung. Am Append-only-Node scheitert das, die Anleitung muss es abschalten.

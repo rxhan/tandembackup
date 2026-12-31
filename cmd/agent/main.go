@@ -50,6 +50,16 @@ func main() {
 		}
 		return
 	}
+	if os.Args[1] == "vma-strom" { // nur für den Dienst selbst
+		ctx, halt := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+		err := agent.VMAStrom(ctx, os.Stdout, os.Args[2:])
+		halt()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "FEHLER:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := befehl(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
