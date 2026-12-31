@@ -3,6 +3,8 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.0-beta.2] – 2026-12-31
 ### Neu
 - Der Agent aktualisiert sich aus der eigenen Oberfläche oder mit `tandembackup-agent update`, auf Wunsch automatisch. Vor der Installation prüft das Gerät den signierten Herkunftsnachweis.
 - Je Plan wählbar, ob eine verpasste Sicherung nachgeholt wird. Üblich ist ja, wie bisher.
