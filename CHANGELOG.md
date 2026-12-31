@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [Unveröffentlicht]
 ### Neu
 - Der Agent aktualisiert sich aus der eigenen Oberfläche oder mit `tandembackup-agent update`, auf Wunsch automatisch. Vor der Installation prüft das Gerät den signierten Herkunftsnachweis.
+- Je Plan wählbar, ob eine verpasste Sicherung nachgeholt wird. Üblich ist ja, wie bisher.
 ### Behoben
 - Windows: Ein Update ersetzt auch Programme, die gerade laufen, und kehrt bei einem Fehler zur bisherigen Version zurück.
 

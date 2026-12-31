@@ -41,10 +41,12 @@ Sichern
   protokoll                          letzte Meldungen anzeigen
   sichern                            alle Pläne jetzt ausführen
   plaene                             Pläne anzeigen
-  plan [--ohne MUSTER]… NAME HH:MM ORDNER…
+  plan [--ohne MUSTER]… [--nicht-nachholen] NAME HH:MM ORDNER…
                                      Plan für Ordner anlegen oder ersetzen
-  plan-vm NAME HH:MM [VM-ID…]        Plan für VMs anlegen oder ersetzen (Proxmox, ohne ID: alle)
+  plan-vm [--nicht-nachholen] NAME HH:MM [VM-ID…]
+                                     Plan für VMs anlegen oder ersetzen (Proxmox, ohne ID: alle)
   plan-aus NAME | plan-an NAME | plan-loeschen NAME
+  nachholen an|aus NAME              Sicherung nachholen, wenn das Gerät zur geplanten Zeit aus oder unterwegs war (üblich: an)
 
 Wiederherstellen (--partner liest die Kopie beim Partner)
   staende [--partner]                gesicherte Stände anzeigen
@@ -212,7 +214,7 @@ func zeigeZustand() error {
 	aktiv := slices.ContainsFunc(z.Plaene, func(p agent.Plan) bool { return p.Aktiv })
 	switch {
 	case z.NodeFehler != "":
-		fmt.Printf("Node %s ist gerade nicht erreichbar: %s\nVerpasste Sicherungen werden automatisch nachgeholt.\n", z.Host, sauber(z.NodeFehler))
+		fmt.Printf("Node %s ist gerade nicht erreichbar: %s\nVerpasste Sicherungen werden nachgeholt, wenn das beim Plan eingeschaltet ist.\n", z.Host, sauber(z.NodeFehler))
 	case !aktiv:
 		fmt.Printf("Verbunden mit %s. Es ist noch kein Plan eingeschaltet.\n", z.Host)
 	default:
@@ -239,7 +241,7 @@ func zeigeZustand() error {
 }
 
 func zeigePlaene(z zustand) {
-	l := [][]string{{"PLAN", "TÄGLICH UM", "ZULETZT", "INHALT"}}
+	l := [][]string{{"PLAN", "TÄGLICH UM", "NACHHOLEN", "ZULETZT", "INHALT"}}
 	for _, p := range z.Plaene {
 		zeit, was := p.Zeit, strings.Join(p.Pfade, ", ")
 		if !p.Aktiv {
@@ -253,7 +255,7 @@ func zeigePlaene(z zustand) {
 		if len(p.Ausschluesse) > 0 {
 			was += " (ohne " + strings.Join(p.Ausschluesse, ", ") + ")"
 		}
-		l = append(l, []string{p.Name, zeit, wann(z.Letzte[p.Name]), was})
+		l = append(l, []string{p.Name, zeit, map[bool]string{true: "nein", false: "ja"}[p.NichtNachholen], wann(z.Letzte[p.Name]), was})
 	}
 	tabelle(l)
 }
@@ -317,6 +319,17 @@ func setzePlan(neu agent.Plan) error {
 			return l, nil
 		}
 		return append(l, neu), nil
+	})
+}
+
+func nachholen(name string, an bool) error {
+	return aenderePlaene(func(l []agent.Plan) ([]agent.Plan, error) {
+		i := slices.IndexFunc(l, func(p agent.Plan) bool { return p.Name == name })
+		if i < 0 {
+			return nil, fmt.Errorf("Es gibt keinen Plan „%s“", name)
+		}
+		l[i].NichtNachholen = !an
+		return l, nil
 	})
 }
 
@@ -629,23 +642,34 @@ func befehl(arg []string) error {
 	case "plan":
 		var ohne liste
 		f.Var(&ohne, "ohne", "")
+		nicht := f.Bool("nicht-nachholen", false, "")
 		a, err := n(3, -1)
 		if err != nil {
 			return err
 		}
-		return gut(setzePlan(agent.Plan{Name: a[0], Art: "dateien", Zeit: a[1], Pfade: a[2:], Ausschluesse: ohne, Aktiv: true}), "Plan gespeichert.")
+		return gut(setzePlan(agent.Plan{Name: a[0], Art: "dateien", Zeit: a[1], Pfade: a[2:], Ausschluesse: ohne, Aktiv: true, NichtNachholen: *nicht}), "Plan gespeichert.")
 	case "plan-vm":
+		nicht := f.Bool("nicht-nachholen", false, "")
 		a, err := n(2, -1)
 		if err != nil {
 			return err
 		}
-		return gut(setzePlan(agent.Plan{Name: a[0], Art: "proxmox", Zeit: a[1], Gaeste: a[2:], Aktiv: true}), "Plan gespeichert.")
+		return gut(setzePlan(agent.Plan{Name: a[0], Art: "proxmox", Zeit: a[1], Gaeste: a[2:], Aktiv: true, NichtNachholen: *nicht}), "Plan gespeichert.")
 	case "plan-an", "plan-aus", "plan-loeschen":
 		a, err := n(1, 1)
 		if err != nil {
 			return err
 		}
 		return gut(einPlan(a[0], arg[0]), "Gespeichert. Vorhandene Sicherungen bleiben erhalten.")
+	case "nachholen":
+		a, err := n(2, 2)
+		if err != nil {
+			return err
+		}
+		if a[0] != "an" && a[0] != "aus" {
+			return errors.New(hilfe)
+		}
+		return gut(nachholen(a[1], a[0] == "an"), "Gespeichert.")
 	case "sichern", "pruefen", "testen", "aufraeumen":
 		art := map[string]string{"sichern": "sicherung", "pruefen": "pruefung", "testen": "testrestore", "aufraeumen": "wartung"}[arg[0]]
 		return gut(sende("POST", "/api/jetzt/"+art, nil), "Gestartet. Fortschritt: tandembackup-agent zustand")

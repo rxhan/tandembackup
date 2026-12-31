@@ -146,7 +146,7 @@ namespace TandemBackup {
       var knoepfe = new List<Control> { jetzt }; knoepfe.AddRange(BlattKnoepfe());
       aktualisiere += () => {
         bool plan = z.Liste("plaene").Any(p => p.Ja("aktiv")); Werte l = z.Teil("lauf"); Werte m = z.Liste("protokoll").LastOrDefault();
-        lage.Text = z.Text("node_fehler") != "" ? Texte.T("Der Node ist gerade nicht erreichbar.") + " " + Texte.T("Bist du im Heimnetz? Verpasste Sicherungen werden automatisch nachgeholt.") : plan ? Texte.T("Bereit. Sicherungen laufen automatisch.") : Texte.T("Noch kein Sicherungsplan angelegt.");
+        lage.Text = z.Text("node_fehler") != "" ? Texte.T("Der Node ist gerade nicht erreichbar.") + " " + Texte.T("Bist du im Heimnetz? Verpasste Sicherungen werden nachgeholt, wenn das beim Plan eingeschaltet ist.") : plan ? Texte.T("Bereit. Sicherungen laufen automatisch.") : Texte.T("Noch kein Sicherungsplan angelegt.");
         lauf.Text = l.Ja("aktiv") ? Texte.Ts(l.Text("was")) + " " + l.Text("details") : ""; balken.Visible = l.Ja("aktiv"); balken.Value = Math.Max(0, Math.Min(1000, (int)(l.Zahl("anteil") * 1000)));
         letzte.Text = m == null ? "" : Texte.T("Letzte Meldung") + ": " + Texte.Zeitpunkt(m.Zahl("zeit")) + "  " + Texte.Ts(m.Text("text")); letzte.ForeColor = m == null || m.Ja("ok") ? SystemColors.ControlText : Color.FromArgb(180, 30, 30);
         Werte u = z.Teil("update"); string da = Texte.T("Installiert ist Version {0}.", z.Text("version"));
@@ -162,7 +162,7 @@ namespace TandemBackup {
     }
 
     static Dictionary<string, object> AlsPlan(Werte p) {
-      return new Dictionary<string, object> { { "name", p.Text("name") }, { "art", p.Text("art") }, { "pfade", p.Texte("pfade") }, { "ausschluesse", p.Texte("ausschluesse") }, { "gaeste", p.Texte("gaeste") }, { "zeit", p.Text("zeit") }, { "aktiv", p.Ja("aktiv") } };
+      return new Dictionary<string, object> { { "name", p.Text("name") }, { "art", p.Text("art") }, { "pfade", p.Texte("pfade") }, { "ausschluesse", p.Texte("ausschluesse") }, { "gaeste", p.Texte("gaeste") }, { "zeit", p.Text("zeit") }, { "aktiv", p.Ja("aktiv") }, { "nicht_nachholen", p.Ja("nicht_nachholen") } };
     }
     Control Plaene() {
       ListView l = Bau.Liste("plaene", Texte.T("Name"), Texte.T("Täglich um"), Texte.T("Zuletzt"), Texte.T("Gesicherte Ordner")); string stand = null;
@@ -265,6 +265,7 @@ namespace TandemBackup {
       var ordner = new ListBox { Name = "ordner", Dock = DockStyle.Fill, MinimumSize = new Size(0, 90) }; if (p != null) ordner.Items.AddRange(p.Texte("pfade").ToArray());
       var aus = new TextBox { Name = "aus", Multiline = true, Height = 60, Width = 380, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, Text = p == null ? "" : string.Join("\r\n", p.Texte("ausschluesse")) };
       var aktiv = new CheckBox { Name = "aktiv", AutoSize = true, Text = Texte.T("Eingeschaltet"), Checked = p == null || p.Ja("aktiv") };
+      var nachholen = new CheckBox { Name = "nachholen", AutoSize = true, Text = Texte.T("Nachholen, wenn das Gerät dann aus oder unterwegs war"), Checked = p == null || !p.Ja("nicht_nachholen") };
       Label fehler = Bau.Text(""); fehler.Name = "planfehler"; fehler.ForeColor = Color.FromArgb(180, 30, 30);
       var dazu = new Button { Name = "dazu", Text = Texte.T("Ordner hinzufügen …"), AutoSize = true }; dazu.Click += (s, e) => { using (var d = new FolderBrowserDialog()) if (d.ShowDialog(this) == DialogResult.OK && !ordner.Items.Contains(d.SelectedPath)) ordner.Items.Add(d.SelectedPath); };
       var weg = new Button { Name = "entfernen", Text = Texte.T("Entfernen"), AutoSize = true }; weg.Click += (s, e) => { if (ordner.SelectedIndex >= 0) ordner.Items.RemoveAt(ordner.SelectedIndex); };
@@ -272,12 +273,12 @@ namespace TandemBackup {
       ok.Click += async (s, e) => {
         ok.Enabled = false; fehler.Text = "";
         try {
-          await speichere(new Dictionary<string, object> { { "name", name.Text.Trim() }, { "art", "dateien" }, { "pfade", ordner.Items.Cast<string>().ToList() }, { "ausschluesse", aus.Lines.Select(x => x.Trim()).Where(x => x != "").ToList() }, { "gaeste", new string[0] }, { "zeit", zeit.Value.ToString("HH\\:mm") }, { "aktiv", aktiv.Checked } });
+          await speichere(new Dictionary<string, object> { { "name", name.Text.Trim() }, { "art", "dateien" }, { "pfade", ordner.Items.Cast<string>().ToList() }, { "ausschluesse", aus.Lines.Select(x => x.Trim()).Where(x => x != "").ToList() }, { "gaeste", new string[0] }, { "zeit", zeit.Value.ToString("HH\\:mm") }, { "aktiv", aktiv.Checked }, { "nicht_nachholen", !nachholen.Checked } });
           DialogResult = DialogResult.OK;
         } catch (AgentFehler x) { fehler.Text = Texte.Ts(x.Message); ok.Enabled = true; }
       };
       CancelButton = ab;
-      Controls.Add(Bau.Stapel(Bau.Text(Texte.T("Name") + ". " + Texte.T("Diesen Namen sieht auch dein Node. Schreibe nichts Vertrauliches hinein.")), name, Bau.Text(Texte.T("Täglich um") + ". " + Texte.T("Ist das Gerät dann aus oder unterwegs, wird die Sicherung nachgeholt.")), zeit,
+      Controls.Add(Bau.Stapel(Bau.Text(Texte.T("Name") + ". " + Texte.T("Diesen Namen sieht auch dein Node. Schreibe nichts Vertrauliches hinein.")), name, Bau.Text(Texte.T("Täglich um")), zeit, nachholen,
         Bau.Text(Texte.T("Gesicherte Ordner")), ordner, Bau.Reihe(dazu, weg), Bau.Text(Texte.T("Ausnahmen") + ". " + Texte.T("Eine je Zeile, zum Beispiel *.tmp oder node_modules.")), aus, aktiv, fehler, Bau.Reihe(ok, ab)));
     }
   }

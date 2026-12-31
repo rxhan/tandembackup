@@ -71,8 +71,9 @@ static class Pruefung {
     Pruef("ohne neue Version kein Update angeboten", C<Label>("updatestand").Text.StartsWith("Installiert ist Version") && !C<Button>("update").Visible);
     C<TextBox>("adresse").Text = "falsch.example.com:99"; Klick("aendern"); Pruef("falsche Node-Adresse abgelehnt", Sagt("Node nicht erreichbar", 40));
 
-    C<TabControl>("seiten").SelectedIndex = 1; Warte(300); C<ListView>("plaene").Items[0].Selected = true; Dialog("planbearbeiten", p => { Pruef("Plan bearbeiten zeigt alle Werte", C<TextBox>("pn", p).Text == "Dokumente" && C<DateTimePicker>("pz", p).Value.ToString("HH:mm") == "20:00" && C<ListBox>("ordner", p).Items.Contains("/quelle") && C<TextBox>("aus", p).Text == "*.tmp");
+    C<TabControl>("seiten").SelectedIndex = 1; Warte(300); C<ListView>("plaene").Items[0].Selected = true; Dialog("planbearbeiten", p => { Pruef("Plan bearbeiten zeigt alle Werte", C<TextBox>("pn", p).Text == "Dokumente" && C<DateTimePicker>("pz", p).Value.ToString("HH:mm") == "20:00" && C<ListBox>("ordner", p).Items.Contains("/quelle") && C<TextBox>("aus", p).Text == "*.tmp"); Pruef("Nachholen ist üblich", C<CheckBox>("nachholen", p).Checked); C<CheckBox>("nachholen", p).Checked = false;
     C<TextBox>("pn", p).Text = "Umbenannt"; C<CheckBox>("aktiv", p).Checked = false; Klick("speichern", p); Bis(() => p.DialogResult == DialogResult.OK); }); Pruef("Plan geändert und ausgeschaltet", Bis(() => C<ListView>("plaene").Items.Count == 1 && C<ListView>("plaene").Items[0].Text == "Umbenannt" && C<ListView>("plaene").Items[0].SubItems[1].Text == "ausgeschaltet"));
+    Pruef("Nachholen ausgeschaltet", new Werte(TandemBackup.Agent.Hole("/api/zustand").Result).Liste("plaene")[0].Ja("nicht_nachholen"));
 
     C<TabControl>("seiten").SelectedIndex = 2; ListView l = C<ListView>("staende"); TreeView t = C<TreeView>("baum");
     C<ComboBox>("quelle").SelectedIndex = 1; Bis(() => { Klick("staendeladen"); Warte(1500); return l.Items.Count > 0; }, 6); Pruef("Stände beim Partner", l.Items.Count > 0);

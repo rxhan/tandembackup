@@ -56,6 +56,10 @@ Alle Befehle brauchen `sudo`, `tandembackup-agent hilfe` zeigt die vollständige
 
 Der Agent öffnet keinen Port. Seinen Socket in `/var/lib/tandembackup-agent` erreicht nur root.
 
+### Verpasste Sicherungen
+
+War das Gerät zur geplanten Zeit aus, im Ruhezustand oder unterwegs, startet die Sicherung, sobald es wieder läuft und den Node erreicht. Das lässt sich je Plan abschalten: unter Windows mit dem Haken „Nachholen, wenn das Gerät dann aus oder unterwegs war“, sonst mit `sudo tandembackup-agent nachholen aus NAME`. Dann beginnt eine Sicherung höchstens eine Stunde nach der geplanten Zeit, sonst erst am nächsten Tag. Wartet sie nur auf eine andere Aufgabe des Agents, läuft sie trotzdem.
+
 ### Notfallblatt
 
 Der Agent erzeugt das **Notfallblatt**. Zweimal drucken und getrennt aufbewahren. Erst nach Eingabe des Prüfcodes vom Blatt beginnen die Sicherungen.

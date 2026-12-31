@@ -60,7 +60,7 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
    - Nach Ab- und Anmelden ist das Symbol wieder da. „Jetzt sichern“ dort startet eine Sicherung ohne Rechteabfrage.
    - Notfallblatt ansehen und drucken: alles auf einer Seite, QR-Code lesbar.
 3. Koppeln, Notfallblatt drucken, Ordner „Dokumente“ sichern. Dabei eine Word-Datei geöffnet lassen. Sie muss in der Sicherung sein (VSS).
-4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt.
+4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt. Danach beim Plan den Haken „Nachholen …“ entfernen und wiederholen: Die Sicherung läuft erst zur nächsten geplanten Zeit.
 5. Als normaler Benutzer `C:\ProgramData\TandemBackup` öffnen: Der Zugriff muss verweigert werden.
 6. Eine Datei in einen leeren Ordner wiederherstellen und vergleichen.
 7. Installationsprogramm erneut ausführen: Einstellungen bleiben, Dienst läuft.
