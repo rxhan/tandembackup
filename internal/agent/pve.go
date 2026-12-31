@@ -80,6 +80,9 @@ func (a *Agent) sicherePVE(ctx context.Context, p Plan, b *protokoll.Bericht) er
 		a.anteil(0, g.Typ+" "+g.ID+" "+g.Name)
 		if err := a.backup(ctx, b, p.Name, []string{"--tag", "gast:" + g.ID, "--stdin-filename", pveDatei(g.Typ, g.ID), "--stdin-from-command", "--",
 			vzdumpBefehl, g.ID, "--stdout", "--mode", "snapshot", "--compress", "0", "--quiet", "1"}); err != nil {
+			if codeVon(err) == "platte_voll" { // alles Weitere würde nur neue Reste hochladen
+				return err
+			}
 			fehl = append(fehl, g.ID+": "+err.Error())
 		}
 	}
@@ -90,7 +93,9 @@ func (a *Agent) sicherePVE(ctx context.Context, p Plan, b *protokoll.Bericht) er
 			host.Pfade = append(host.Pfade, x)
 		}
 	}
-	if err := a.sichereDateien(ctx, host, b); err != nil && codeVon(err) != "unvollstaendig" {
+	if err := a.sichereDateien(ctx, host, b); codeVon(err) == "platte_voll" {
+		return err
+	} else if err != nil && codeVon(err) != "unvollstaendig" {
 		fehl = append(fehl, "Host-Konfiguration: "+err.Error())
 	}
 	if len(fehl) > 0 {

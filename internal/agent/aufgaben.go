@@ -61,6 +61,13 @@ func (a *Agent) Sichern(ctx context.Context, p Plan) {
 	a.sichere(ctx, p)
 }
 
+const (
+	versuchAbstand = 30 * time.Minute
+	// Jeder Abbruch hinterlässt Reste auf dem Node. Bei vollem Datenträger
+	// versucht es der Zeitplan deshalb seltener. „Jetzt sichern“ geht immer.
+	vollAbstand = 6 * time.Hour
+)
+
 // sichere erwartet, dass a.arbeit schon gehalten wird.
 func (a *Agent) sichere(ctx context.Context, p Plan) {
 	_ = a.ausfuehren(ctx, protokoll.Sicherung, p.Name, "Sicherung „"+p.Name+"“", func(b *protokoll.Bericht) error {
@@ -68,17 +75,22 @@ func (a *Agent) sichere(ctx context.Context, p Plan) {
 		var da protokoll.Bereit
 		if err := a.ruf(ctx, http.MethodGet, "/agent/bereit", nil, &da); err != nil {
 			return resticFehler{"verbindung", err.Error()}
-		} else if da.Code != "" {
+		} else if da.Code != "" && da.Code != "platte_voll" {
 			return resticFehler{da.Code, ""}
 		}
 		var err error
-		if p.Art == "proxmox" {
+		if da.Code != "" {
+			err = resticFehler{da.Code, ""}
+		} else if p.Art == "proxmox" {
 			err = a.sicherePVE(ctx, p, b)
 		} else {
 			err = a.sichereDateien(ctx, p, b)
 		}
 		if err == nil || codeVon(err) == "unvollstaendig" { // Snapshot ist trotzdem entstanden
 			_ = a.aendere(func(z *Zustand) { z.Letzte[p.Name] = time.Now().Unix() })
+		}
+		if codeVon(err) == "platte_voll" {
+			_ = a.aendere(func(z *Zustand) { z.Versuch[p.Name] = time.Now().Add(vollAbstand - versuchAbstand).Unix() })
 		}
 		return err
 	})

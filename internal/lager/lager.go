@@ -42,6 +42,17 @@ func GueltigeID(s string) bool { return idRE.MatchString(s) }
 // GueltigeDatei prüft einen Dateinamen (SHA-256).
 func GueltigeDatei(s string) bool { return dateiRE.MatchString(s) }
 
+// Knapp warnt, bevor die Reserve erreicht ist.
+const Knapp = Reserve + 5e9
+
+// Voll heißt: Größere Sicherungen scheitern, auch wenn noch etwas Platz da ist.
+func (i Info) Voll() bool { return i.Gesamt > 0 && i.Frei < Reserve+500e6 }
+
+// Nutzbar ist der freie Platz ohne Reserve in GB.
+func (i Info) Nutzbar() string {
+	return fmt.Sprintf("%.1f", float64(max(i.Frei, Reserve)-Reserve)/1e9)
+}
+
 // Lager ist der Backup-Datenträger.
 type Lager struct{ Wurzel string }
 
@@ -205,6 +216,10 @@ func Ersetzen(pfad string, r io.Reader) error {
 	}
 	if hex.EncodeToString(h.Sum(nil)) != filepath.Base(pfad) {
 		return errors.New("die andere Kopie ist ebenfalls beschädigt")
+	}
+	// Das Alter bleibt: Daran erkennt die Weiterleitung Reste abgebrochener Sicherungen.
+	if i, err := os.Stat(pfad); err == nil {
+		_ = os.Chtimes(f.Name(), i.ModTime(), i.ModTime())
 	}
 	if err := os.Rename(f.Name(), pfad); err != nil {
 		return err

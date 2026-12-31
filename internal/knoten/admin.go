@@ -390,6 +390,9 @@ func (k *Knoten) ampel(e config.Einstellungen, g []db.Geraet, repos []db.Repo, s
 		}
 		return "gelb", "Die Einrichtung ist noch nicht abgeschlossen."
 	}
+	if sp.Voll() {
+		return "rot", "Der Backup-Datenträger ist voll. Neue Sicherungen scheitern, vorhandene bleiben erhalten."
+	}
 	grenze := jetzt.Unix() - int64(e.WarnStunden)*3600
 	var alt, neu []string
 	aeltesteKopie := jetzt.Unix()
