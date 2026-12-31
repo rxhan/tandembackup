@@ -527,7 +527,7 @@ func (a *Agent) planen(ctx context.Context) {
 	}
 	jetzt := time.Now()
 	for _, p := range z.Plaene {
-		if p.Aktiv && !a.naechster(p, z, jetzt).After(jetzt) && jetzt.Unix()-z.Versuch[p.Name] >= 1800 {
+		if p.Aktiv && !a.naechster(p, z, jetzt).After(jetzt) && jetzt.Unix()-z.Versuch[p.Name] >= int64(versuchAbstand/time.Second) {
 			if a.nodeDa(ctx) { // unterwegs: warten, bis das Gerät wieder zu Hause ist
 				uebergeben = true
 				go func() {

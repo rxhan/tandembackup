@@ -144,6 +144,15 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 		}
 		slices.Sort(fehlt[typ])
 	}
+	if len(fehlt["index"])+len(fehlt["snapshots"]) == 0 {
+		fehlt["data"] = slices.DeleteFunc(fehlt["data"], func(n string) bool {
+			rest := ohneIndex(ordner, n, eigene["index"], time.Now())
+			if rest {
+				f.Gesamt -= eigene["data"][n]
+			}
+			return rest
+		})
+	}
 	_, _ = k.DB.Exec("UPDATE repos SET rueckstand=? WHERE id=? AND art='eigene'", f.Gesamt, r.ID)
 	for _, typ := range lager.Typen {
 		for _, n := range fehlt[typ] {
@@ -177,6 +186,24 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 		return err
 	}
 	return k.listeSenden(ctx, r.ID, basis)
+}
+
+// ohneIndex erkennt Daten, auf die noch kein Index verweisen kann, weil sie jünger
+// sind als alle: Die Sicherung läuft noch oder wurde abgebrochen. Sie warten, damit
+// Reste nicht auch beim Partner Platz belegen. Nur aufschieben, nie auslassen:
+// Eine verstellte Uhr darf keine Lücke in der Kopie hinterlassen.
+func ohneIndex(ordner, name string, index map[string]int64, jetzt time.Time) bool {
+	i, err := os.Stat(lager.Pfad(ordner, "data", name))
+	if err != nil || jetzt.Sub(i.ModTime()) > 24*time.Hour || i.ModTime().After(jetzt.Add(time.Minute)) {
+		return false
+	}
+	for n := range index {
+		x, err := os.Stat(lager.Pfad(ordner, "index", n))
+		if err != nil || !i.ModTime().After(x.ModTime()) {
+			return false
+		}
+	}
+	return true
 }
 
 func (k *Knoten) gespiegelt(id string, snaps map[string]int64) error {

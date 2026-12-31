@@ -20,6 +20,9 @@ func TestMigration(t *testing.T) {
 	if !d.Ereignis("warnung", "x", "y") || d.Ereignis("warnung", "x", "y") {
 		t.Fatal("Meldungen müssen zusammengefasst werden")
 	}
+	if err := d.Vermerke("warnung", "x", "y"); err != nil {
+		t.Fatal(err)
+	}
 	_ = d.Close()
 	alt := schritte
 	defer func() { schritte = alt }()

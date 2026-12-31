@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.1.0-beta.3] – 2026-12-31
+### Behoben
+- Voller Datenträger: Der Agent bricht sofort ab, nennt die Ursache und versucht es nach Plan erst nach sechs Stunden erneut statt alle 30 Minuten.
+- Jede fehlgeschlagene Sicherung steht im Verlauf, auch wenn sie sich wiederholt. Benachrichtigt wird höchstens einmal je Stunde.
+- Diagnose und Übersicht warnen, wenn der Datenträger voll ist, und rechnen die Reserve von 1 GB ab.
+- Daten abgebrochener Sicherungen warten bis zu einem Tag, bevor sie zum Partner übertragen werden.
+
 ## [0.1.0-beta.2] – 2026-12-31
 ### Neu
 - Der Agent aktualisiert sich aus der eigenen Oberfläche oder mit `tandembackup-agent update`, auf Wunsch automatisch. Vor der Installation prüft das Gerät den signierten Herkunftsnachweis.

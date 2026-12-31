@@ -193,7 +193,10 @@ func (k *Knoten) bericht(w http.ResponseWriter, r *http.Request) {
 			k.ereignis("info", b.Art, name+" auf „"+g.Name+"“ erfolgreich")
 		}
 	} else {
-		k.ereignis("fehler", b.Art, name+" auf „"+g.Name+"“ fehlgeschlagen: "+protokoll.Klartext(b.Code))
+		text := name + " auf „" + g.Name + "“ fehlgeschlagen: " + protokoll.Klartext(b.Code)
+		if !k.ereignis("fehler", b.Art, text) { // keine zweite Benachrichtigung, aber jeder Fehlschlag im Verlauf
+			_ = k.DB.Vermerke("fehler", b.Art, text)
+		}
 	}
 }
 

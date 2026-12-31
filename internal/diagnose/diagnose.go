@@ -120,8 +120,12 @@ func Lauf(ctx context.Context, c config.Einstellungen, speicher lager.Lager, z *
 		add("Datenträger", Fehler, i.Problem)
 	} else if !i.Eingerichtet {
 		add("Datenträger", Warnung, "Noch nicht eingerichtet oder nicht eingehängt.")
+	} else if i.Voll() {
+		add("Datenträger", Fehler, "Voll: nur noch "+i.Nutzbar()+" GB nutzbar (1 GB bleibt als Reserve). Neue Sicherungen scheitern. Bitte einen größeren Datenträger verwenden.")
+	} else if i.Frei < lager.Knapp {
+		add("Datenträger", Warnung, "Wird knapp: nur noch "+i.Nutzbar()+" GB nutzbar.")
 	} else {
-		add("Datenträger", OK, fmt.Sprintf("%d GB frei", i.Frei/1e9))
+		add("Datenträger", OK, i.Nutzbar()+" GB nutzbar")
 	}
 	if c.Hostname == "" {
 		add("Einrichtung", Offen, "Der Assistent in der Weboberfläche ist noch nicht durchlaufen.")

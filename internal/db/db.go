@@ -225,6 +225,11 @@ func (d *DB) Ereignis(stufe, art, text string) (neu bool) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return false
 	}
-	_, err = d.Exec("INSERT INTO ereignisse(zeit,stufe,art,text) VALUES(?,?,?,?)", jetzt, stufe, art, text)
-	return err == nil
+	return d.Vermerke(stufe, art, text) == nil
+}
+
+// Vermerke hält eine Meldung immer im Verlauf fest, auch wenn sie sich wiederholt.
+func (d *DB) Vermerke(stufe, art, text string) error {
+	_, err := d.Exec("INSERT INTO ereignisse(zeit,stufe,art,text) VALUES(?,?,?,?)", time.Now().Unix(), stufe, art, text)
+	return err
 }

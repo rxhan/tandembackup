@@ -200,14 +200,15 @@ func hash(s string) string {
 }
 
 // ereignis protokolliert und benachrichtigt bei neuen Warnungen und Fehlern.
-func (k *Knoten) ereignis(stufe, art, text string) {
+func (k *Knoten) ereignis(stufe, art, text string) (neu bool) {
 	if !k.DB.Ereignis(stufe, art, text) {
-		return
+		return false
 	}
 	slog.Info("Ereignis", "stufe", stufe, "art", art, "text", text)
 	if stufe != "info" {
 		go k.benachrichtigen(stufe, text)
 	}
+	return true
 }
 
 // Starten startet alle Hintergrundaufgaben. netz muss bereit sein.
