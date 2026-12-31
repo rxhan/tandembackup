@@ -54,6 +54,9 @@ type Auftrag struct {
 	Art string `json:"art"`
 }
 
+// NachweisDatei liegt beim Node neben den Agent-Paketen und belegt deren Herkunft.
+const NachweisDatei = "tandembackup-agent.sigstore.json"
+
 // Antwort auf eine Meldung.
 type Antwort struct {
 	Verwaltung   bool      `json:"verwaltung"`
@@ -61,6 +64,9 @@ type Antwort struct {
 	Hostname     string    `json:"hostname"`
 	Adressen     []string  `json:"adressen"` // im Heimnetz, damit es ohne DNS geht
 	Auftraege    []Auftrag `json:"auftraege"`
+	// AgentVersion ist die Version der Pakete, die der Node bereithält. Nur ein
+	// Hinweis: Der Agent prüft das Paket selbst und entscheidet allein.
+	AgentVersion string `json:"agent_version,omitempty"`
 }
 
 // Bericht ist das Ergebnis eines Laufs. Code stammt aus einer festen Liste.

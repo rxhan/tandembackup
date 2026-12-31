@@ -57,6 +57,10 @@ Verwaltungsgerät
   pruefen | testen | aufraeumen      Repository prüfen, Kopie beim Partner testen, alte Stände löschen
   freigeben [--ja]                   geprüfte Auffälligkeiten freigeben
 
+Aktualisieren
+  update [--pruefen]                 neue Version vom Node installieren, vorher wird die Echtheit geprüft
+  update-automatisch an|aus          neue Versionen von selbst installieren
+
 Sonstiges
   api METHODE PFAD [JSON | -]        lokale Schnittstelle für Skripte, - liest JSON von der Eingabe
   status                             kurzer Zustand als JSON (unter Windows ohne Administratorrechte)
@@ -74,6 +78,10 @@ type zustand struct {
 	Lauf                        agent.Lauf
 	Protokoll                   []agent.Protokollzeile
 	NodeFehler                  string `json:"node_fehler"`
+	Update                      struct {
+		Version, Hindernis string
+		Automatisch        bool
+	}
 }
 
 func ruf(methode, pfad string, rein any) ([]byte, error) {
@@ -86,6 +94,9 @@ func ruf(methode, pfad string, rein any) ([]byte, error) {
 		return nil, err
 	}
 	c := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: agent.Verbinden(ordner(), agent.Offen(methode, req.URL.Path))}}
+	if methode == http.MethodGet && (req.URL.Path == "/api/status" || req.URL.Path == "/api/zustand") {
+		c.Timeout = 15 * time.Second // kommt sofort, außer der Dienst startet gerade neu
+	}
 	r, err := c.Do(req) //nolint:gosec // siehe oben
 	if errors.Is(err, os.ErrPermission) {
 		return nil, errors.New("Bitte mit Administratorrechten ausführen (Linux: sudo)")
@@ -207,6 +218,9 @@ func zeigeZustand() error {
 	default:
 		fmt.Printf("Verbunden mit %s. Sicherungen laufen automatisch.\n", z.Host)
 	}
+	if z.Update.Version != "" {
+		fmt.Printf("Version %s ist verfügbar: tandembackup-agent update\n", sauber(z.Update.Version))
+	}
 	if z.Lauf.Aktiv {
 		fmt.Printf("Läuft gerade: %s, %.0f %%\n", sauber(z.Lauf.Was), z.Lauf.Anteil*100)
 	}
@@ -242,6 +256,45 @@ func zeigePlaene(z zustand) {
 		l = append(l, []string{p.Name, zeit, wann(z.Letzte[p.Name]), was})
 	}
 	tabelle(l)
+}
+
+// aktualisiere stößt das Update an und wartet, bis der neue Dienst antwortet.
+func aktualisiere(nurPruefen bool) error {
+	z, err := hole[zustand]("/api/zustand")
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Installiert: %s\nAutomatische Updates: %s\n", z.Version, map[bool]string{true: "an", false: "aus"}[z.Update.Automatisch])
+	if z.Update.Hindernis != "" {
+		return errors.New(z.Update.Hindernis)
+	}
+	if z.Update.Version == "" {
+		fmt.Println("Der Node hält keine neuere Version bereit.")
+		return nil
+	}
+	fmt.Printf("Verfügbar: %s\n", sauber(z.Update.Version))
+	if nurPruefen {
+		return nil
+	}
+	if err := sende("POST", "/api/update", nil); err != nil {
+		return err
+	}
+	fmt.Println("Die Echtheit ist geprüft, die Installation läuft …")
+	for range 120 {
+		time.Sleep(time.Second)
+		n, err := hole[zustand]("/api/zustand")
+		if err != nil {
+			continue // der Dienst startet gerade neu
+		}
+		if n.Version != z.Version {
+			fmt.Printf("Fertig. Installiert: %s\n", sauber(n.Version))
+			return nil
+		}
+		if !n.Lauf.Aktiv {
+			break
+		}
+	}
+	return errors.New("Das Update hat nicht geklappt. Einzelheiten: tandembackup-agent protokoll")
 }
 
 // aenderePlaene lädt, ändert und speichert. Der Dienst prüft alle Angaben.
@@ -703,6 +756,21 @@ func befehl(arg []string) error {
 			_, err = os.Stdout.Write(b)
 		}
 		return err
+	case "update":
+		nur := f.Bool("pruefen", false, "")
+		if _, err := n(0, 0); err != nil {
+			return err
+		}
+		return aktualisiere(*nur)
+	case "update-automatisch":
+		a, err := n(1, 1)
+		if err != nil {
+			return err
+		}
+		if a[0] != "an" && a[0] != "aus" {
+			return errors.New(hilfe)
+		}
+		return gut(sende("PUT", "/api/update", map[string]bool{"automatisch": a[0] == "an"}), "Gespeichert.")
 	case "version":
 		fmt.Println(version)
 		return nil

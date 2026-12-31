@@ -43,6 +43,36 @@ func beende(p *os.Process) error { return p.Kill() }
 
 func verstecken(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
 
+const setup = "tandembackup-agent-setup.exe"
+
+// paketFuerSystem nennt das Installationsprogramm, wenn der Agent damit installiert wurde.
+func paketFuerSystem() (string, func(name, version string) bool, error) {
+	p, err := os.Executable()
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(p), "deinstallieren.exe")); err != nil {
+		return "", nil, errors.New("Dieser Agent wurde nicht als Paket installiert. Bitte von Hand aktualisieren.")
+	}
+	return setup, func(name, _ string) bool { return name == setup }, nil
+}
+
+// installierePaket startet das Installationsprogramm ohne Fragen im bisherigen
+// Ordner. Es läuft weiter, wenn es diesen Dienst anhält.
+func installierePaket(pfad string) error {
+	p, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	c := exec.Command(pfad) //nolint:gosec // geprüftes Paket im geschützten Ordner
+	// /D muss am Ende stehen und darf keine Anführungszeichen haben.
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CmdLine: `"` + pfad + `" /S /D=` + filepath.Dir(p)}
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("Die Installation ist fehlgeschlagen: %w", err)
+	}
+	return nil
+}
+
 // Zwei Named Pipes, beide nicht aus dem Netz erreichbar (NU). Die erste öffnen
 // nur SYSTEM und Administratoren mit erhöhten Rechten, die zweite jeder am Gerät
 // angemeldete Benutzer (IU). Ihm fehlt das Recht 0x4, eigene Instanzen der Pipe
@@ -58,11 +88,23 @@ const (
 // DienstName ist der Name des Windows-Dienstes.
 const DienstName = "TandemBackupAgent"
 
+// pipe legt eine Named Pipe an. Nach einem Update hält ein noch laufender Aufruf
+// die bisherige Pipe kurz fest, deshalb mehrere Versuche.
+func pipe(name, rechte string) (l net.Listener, err error) {
+	for range 60 {
+		if l, err = winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: rechte}); err == nil {
+			return l, nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return nil, err
+}
+
 func horchen(string) (alle, offen net.Listener, err error) {
-	if alle, err = winio.ListenPipe(pipeAlle, &winio.PipeConfig{SecurityDescriptor: rechteAlle}); err != nil {
+	if alle, err = pipe(pipeAlle, rechteAlle); err != nil {
 		return nil, nil, err
 	}
-	if offen, err = winio.ListenPipe(pipeOffen, &winio.PipeConfig{SecurityDescriptor: rechteOffen}); err != nil {
+	if offen, err = pipe(pipeOffen, rechteOffen); err != nil {
 		return nil, nil, errors.Join(err, alle.Close())
 	}
 	return alle, offen, nil

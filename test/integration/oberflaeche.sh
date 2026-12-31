@@ -7,6 +7,7 @@ in_ geraet sh -c 'mkdir -p /quelle/Fotos; echo hallo >/quelle/Fotos/a.txt; head 
 docker exec -d $P-geraet sh -c 'tandembackup-agent dienst >/tmp/agent.log 2>&1'
 CODE=$(docker logs $P-node-a 2>&1 | grep -o 'Einmalcode ein: .*' | sed 's/.*: //')
 BILDER=${BILDER:-$T/bilder}; mkdir -p "$BILDER"; chmod 777 "$BILDER"
+rm -f "$BILDER"/{code.txt,geraet-fertig,einladung.txt,antwort.txt}
 # Der Browser läuft im Netz des Geräts: So erreicht er den Node wie jedes Gerät im Heimnetz.
 start browser --network container:$P-geraet -v "$PWD/test/integration/browser:/b/t:ro" -v "$BILDER:/bilder" -e CODE="$CODE" -e IP4="$IP4" -e WEB=$WEB tandembackup-browser:dev
 b() { docker exec $P-browser node t/test.mjs "$@"; }
@@ -29,7 +30,6 @@ am_geraet() {
   pruef "Gerät: Einrichtung im Terminal abgeschlossen" sh -c "docker exec $P-geraet tandembackup-agent plaene | grep -q 'Daten.*20:00.*/quelle'"
   touch "$BILDER/geraet-fertig"
 }
-rm -f "$BILDER"/{code.txt,geraet-fertig,einladung.txt,antwort.txt}
 ( FEHLER=0; am_geraet >"$T/dialogpruefung" 2>&1 || echo "FAIL Dialog am Gerät" >>"$T/dialogpruefung"; touch "$BILDER/geraet-fertig" ) & DIALOG=$!
 b assistent | tee "$T/b1"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b1"))); grep -q '^FERTIG' "$T/b1" || bad "Browserlauf abgebrochen"
 wait $DIALOG; cat "$T/dialogpruefung"; n=$(grep -c '^FAIL' "$T/dialogpruefung"); FEHLER=$((FEHLER+n)); [ $n = 0 ] || cat "$T/dialog"

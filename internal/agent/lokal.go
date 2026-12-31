@@ -61,13 +61,14 @@ type Kurzstatus struct {
 	Aktiv        bool    `json:"aktiv"`
 	Anteil       float64 `json:"anteil"`
 	Letzte       int64   `json:"letzte"` // älteste letzte Sicherung aller Pläne
+	Update       string  `json:"update"` // neue Version, die der Node bereithält
 	Fehler       bool    `json:"fehler"` // letzter Versuch eines Plans gescheitert
 }
 
 func (a *Agent) kurzstatus() Kurzstatus {
 	z := a.lies()
 	a.mu.Lock()
-	k := Kurzstatus{Version: a.Version, Eingerichtet: z.Zugang.ID != "" && z.RepoBereit && z.Bestaetigt, NodeDa: a.nodeFehler == "", Aktiv: a.laeuft.Aktiv, Anteil: a.laeuft.Anteil}
+	k := Kurzstatus{Version: a.Version, Eingerichtet: z.Zugang.ID != "" && z.RepoBereit && z.Bestaetigt, NodeDa: a.nodeFehler == "", Aktiv: a.laeuft.Aktiv, Anteil: a.laeuft.Anteil, Update: a.neueVersion}
 	a.mu.Unlock()
 	for _, p := range z.Plaene {
 		if !p.Aktiv {
@@ -163,6 +164,16 @@ func (a *Agent) Lokal() http.Handler {
 		}
 		return ok, nil
 	})
+	auf("POST /api/update", func(r *http.Request) (any, error) {
+		return ok, a.Aktualisieren(context.WithoutCancel(r.Context()))
+	})
+	auf("PUT /api/update", func(r *http.Request) (any, error) {
+		var in struct{ Automatisch bool }
+		if err := lies(r, &in); err != nil {
+			return nil, err
+		}
+		return ok, a.aendere(func(z *Zustand) { z.UpdateAuto = in.Automatisch })
+	})
 	auf("GET /api/snapshots", func(r *http.Request) (any, error) {
 		q, err := liesQuelle(r)
 		if err != nil {
@@ -234,7 +245,7 @@ func (a *Agent) Lokal() http.Handler {
 }
 
 func (a *Agent) sicht() any {
-	z := a.lies()
+	z, update := a.lies(), a.updateSicht()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if z.Plaene == nil {
@@ -242,7 +253,7 @@ func (a *Agent) sicht() any {
 	}
 	return map[string]any{"version": a.Version, "system": system(), "name": z.Name, "host": z.Host, "gekoppelt": z.Zugang.ID != "", "gemeinsam": z.Zugang.Gemeinsam, "repo": z.Zugang.Repo,
 		"repo_bereit": z.RepoBereit, "bestaetigt": z.Bestaetigt, "verwaltung": z.Verwaltung, "behalten": z.Behalten, "plaene": z.Plaene, "letzte": z.Letzte,
-		"lauf": a.laeuft, "protokoll": append([]Protokollzeile{}, a.log...), "kontakt": a.kontakt, "node_fehler": a.nodeFehler}
+		"lauf": a.laeuft, "protokoll": append([]Protokollzeile{}, a.log...), "kontakt": a.kontakt, "node_fehler": a.nodeFehler, "update": update}
 }
 
 func liesQuelle(r *http.Request) (quelle, error) {

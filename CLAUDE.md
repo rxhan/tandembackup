@@ -18,6 +18,7 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 - `cmd/node`: Container ohne Rechte. Web, DNS-Abgleich, DynDNS, Zertifikate, Diagnose.
 - `internal/netzapi`: einzige Schnittstelle zwischen beiden (Unix-Socket), bewusst klein halten.
 - Beide laufen im Host-Netz. Nie `ports:` in `compose.yaml` verwenden.
+- `internal/herkunft`: prüft Agent-Updates (Sigstore). Name und Tag-Schema von `.github/workflows/release.yml` stehen dort fest, beides nur zusammen ändern. Der Agent vertraut dem Node bei Updates nicht.
 - Neue Einstellungen: `internal/config` samt Test, `compose.yaml`, `.env.example`.
 
 ## Befehle
@@ -30,6 +31,8 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
     test/integration/alt.sh <Tag oder Commit>   # Images der Vorversion für die Gruppe update
     docker build --target pakete --build-arg VERSION=0.1.0 -o ausgabe . && test/pakete.sh ausgabe && test/windows-wine.sh ausgabe
     test/install.sh; test/versionen.sh
+    test/agent-update.sh ausgabe; SIGNIERT=1 test/windows-wine.sh ausgabe   # Update auf das echte Release, ausgabe mit VERSION=dev bauen
+    go run ./internal/herkunft/wurzel   # Schlüssel von Sigstore vor einem Release erneuern
 
 ## Oberfläche
 - `web/quelle`: `node.tsx` (Node), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist`.

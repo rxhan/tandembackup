@@ -149,7 +149,7 @@ func (k *Knoten) melden(w http.ResponseWriter, r *http.Request) {
 		_, _ = k.DB.Exec("UPDATE repos SET schluessel=? WHERE id=? AND art='eigene'", in.Schluessel, g.Repo)
 	}
 	e := k.E()
-	a := protokoll.Antwort{Verwaltung: g.Verwaltung, Aufbewahrung: e.Aufbewahrung, Hostname: e.Hostname, Adressen: k.lanAdressen(), Auftraege: []protokoll.Auftrag{}}
+	a := protokoll.Antwort{Verwaltung: g.Verwaltung, Aufbewahrung: e.Aufbewahrung, Hostname: e.Hostname, Adressen: k.lanAdressen(), Auftraege: []protokoll.Auftrag{}, AgentVersion: agentVersion()}
 	z, err := k.DB.Query("UPDATE auftraege SET geholt=? WHERE geraet=? AND geholt=0 RETURNING id,art", time.Now().Unix(), g.ID)
 	if err == nil {
 		for z.Next() {

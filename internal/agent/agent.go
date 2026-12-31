@@ -44,23 +44,26 @@ type Plan struct {
 
 // Zustand liegt nur für den Dienst lesbar auf dem Gerät.
 type Zustand struct {
-	Name       string              `json:"name"`
-	Host       string              `json:"host"` // Name des Nodes mit Port
-	Adressen   []string            `json:"adressen"`
-	Zugang     protokoll.Zugang    `json:"zugang"`
-	RepoBereit bool                `json:"repo_bereit"`
-	Pruefcode  string              `json:"pruefcode"`
-	Bestaetigt bool                `json:"bestaetigt"`
-	Verwaltung bool                `json:"verwaltung"`
-	Behalten   string              `json:"behalten"`
-	SignKey    []byte              `json:"sign_key"`
-	Plaene     []Plan              `json:"plaene"`
-	Letzte     map[string]int64    `json:"letzte"`  // Plan → letzter Erfolg
-	Versuch    map[string]int64    `json:"versuch"` // Plan → letzter Versuch
-	Bekannt    map[string]bool     `json:"bekannt"` // Snapshots nach der letzten Wartung
-	Geloescht  map[string]bool     `json:"geloescht"`
-	Akzeptiert map[string]bool     `json:"akzeptiert"` // geprüfte Auffälligkeiten
-	Offen      []protokoll.Bericht `json:"offen"`      // noch nicht zugestellte Berichte
+	Name          string              `json:"name"`
+	Host          string              `json:"host"` // Name des Nodes mit Port
+	Adressen      []string            `json:"adressen"`
+	Zugang        protokoll.Zugang    `json:"zugang"`
+	RepoBereit    bool                `json:"repo_bereit"`
+	Pruefcode     string              `json:"pruefcode"`
+	Bestaetigt    bool                `json:"bestaetigt"`
+	Verwaltung    bool                `json:"verwaltung"`
+	Behalten      string              `json:"behalten"`
+	SignKey       []byte              `json:"sign_key"`
+	Plaene        []Plan              `json:"plaene"`
+	Letzte        map[string]int64    `json:"letzte"`  // Plan → letzter Erfolg
+	Versuch       map[string]int64    `json:"versuch"` // Plan → letzter Versuch
+	Bekannt       map[string]bool     `json:"bekannt"` // Snapshots nach der letzten Wartung
+	Geloescht     map[string]bool     `json:"geloescht"`
+	Akzeptiert    map[string]bool     `json:"akzeptiert"` // geprüfte Auffälligkeiten
+	UpdateAuto    bool                `json:"update_automatisch"`
+	UpdateVon     string              `json:"update_von"` // Version, die gerade ersetzt wird
+	UpdateVersuch int64               `json:"update_versuch"`
+	Offen         []protokoll.Bericht `json:"offen"` // noch nicht zugestellte Berichte
 }
 
 // Protokollzeile ist eine lokale Meldung, darf Pfade enthalten.
@@ -76,19 +79,20 @@ type Agent struct {
 	Version string
 	Restic  string
 
-	mu         sync.Mutex
-	z          Zustand
-	arbeit     sync.Mutex // immer nur eine restic-Aufgabe
-	senden     sync.Mutex // Berichte einzeln nacheinander
-	laeuft     Lauf
-	log        []Protokollzeile
-	client     *http.Client
-	proxy      string // http://127.0.0.1:port/geheim
-	geheim     string
-	fenster    string
-	kontakt    int64
-	nodeFehler string
-	Takt       time.Duration
+	mu          sync.Mutex
+	z           Zustand
+	arbeit      sync.Mutex // immer nur eine restic-Aufgabe
+	senden      sync.Mutex // Berichte einzeln nacheinander
+	laeuft      Lauf
+	log         []Protokollzeile
+	client      *http.Client
+	proxy       string // http://127.0.0.1:port/geheim
+	geheim      string
+	fenster     string
+	kontakt     int64
+	nodeFehler  string
+	neueVersion string // Hinweis des Nodes
+	Takt        time.Duration
 }
 
 // Lauf beschreibt die aktuelle Aufgabe für die lokale Oberfläche.
@@ -448,6 +452,7 @@ func (a *Agent) Starten(ctx context.Context) error {
 	if err := a.proxyStarten(ctx); err != nil {
 		return err
 	}
+	a.nachUpdate(ctx)
 	go func() {
 		a.melden(ctx)
 		t := time.NewTicker(a.Takt)
@@ -459,6 +464,7 @@ func (a *Agent) Starten(ctx context.Context) error {
 			case <-t.C:
 				a.melden(ctx)
 				a.planen(ctx)
+				a.autoUpdate(ctx)
 			}
 		}
 	}()
@@ -541,6 +547,7 @@ func (a *Agent) melden(ctx context.Context) {
 			}
 		})
 	}
+	a.angebot(an.AgentVersion)
 	a.berichteSenden(ctx)
 	for _, x := range an.Auftraege {
 		a.auftrag(ctx, x.Art)

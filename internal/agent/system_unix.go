@@ -3,12 +3,16 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"syscall"
 )
 
@@ -34,6 +38,36 @@ func schutzOrdner(o string) error {
 func beende(p *os.Process) error { return p.Signal(syscall.SIGINT) }
 
 func verstecken(*exec.Cmd) {}
+
+// Fragt dpkg nur einmal je Programmlauf.
+var alsPaket = sync.OnceValue(func() bool {
+	p, err := os.Executable()
+	return err == nil && exec.Command("dpkg", "-S", p).Run() == nil //nolint:gosec // eigener Pfad
+})
+
+// paketFuerSystem nennt das passende Paket, wenn der Agent als Debian-Paket installiert ist.
+func paketFuerSystem() (string, func(name, version string) bool, error) {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return "", nil, errors.New("Updates aus dem Agent brauchen ein System mit systemd")
+	}
+	if !alsPaket() {
+		return "", nil, errors.New("Dieser Agent wurde nicht als Paket installiert. Bitte von Hand aktualisieren.")
+	}
+	return "tandembackup-agent_" + runtime.GOARCH + ".deb", func(name, version string) bool {
+		return name == "tandembackup-agent_"+version+"_"+runtime.GOARCH+".deb"
+	}, nil
+}
+
+// installierePaket lässt dpkg in einer eigenen Einheit von systemd laufen. Als
+// Kind dieses Dienstes würde es beendet, sobald das Paket den Dienst neu startet.
+// Bei „oneshot“ wartet systemd-run auf das Ende, auch ohne D-Bus.
+func installierePaket(pfad string) error {
+	b, err := exec.Command("systemd-run", "--quiet", "--collect", "--property=Type=oneshot", "--unit=tandembackup-update", "--setenv=PATH=/usr/sbin:/usr/bin:/sbin:/bin", "--", "dpkg", "--install", pfad).CombinedOutput() //nolint:gosec // geprüftes Paket im geschützten Ordner
+	if err != nil {
+		return fmt.Errorf("Die Installation ist fehlgeschlagen, Einzelheiten: journalctl -u tandembackup-update. %s %w", bytes.TrimSpace(b), err)
+	}
+	return nil
+}
 
 func socket(o string) string { return filepath.Join(o, "agent.sock") }
 

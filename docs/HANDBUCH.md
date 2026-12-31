@@ -34,7 +34,7 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 
 ## 2. Geräte
 
-Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten. Dort lädst du auch den Agent herunter, passend zur Version deines Nodes. Zum Aktualisieren eines Geräts das neue Paket einfach darüber installieren.
+Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten. Dort lädst du auch den Agent herunter, passend zur Version deines Nodes. Neue Versionen: siehe [Agent aktualisieren](#agent-aktualisieren).
 
 - **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt. Das Symbol im Infobereich zeigt ohne diese Rechte, ob alles läuft: grün gut, orange Hinweis, rot Problem. Über das Symbol startest du auch eine Sicherung.
 - **Debian, Ubuntu, Raspberry Pi OS:** den im Node angezeigten Befehl zum Herunterladen und Installieren ausführen, danach `sudo tandembackup-agent einrichten`. Der Befehl fragt alles Nötige ab. Auch danach läuft alles über die Kommandozeile, siehe unten.
@@ -117,7 +117,19 @@ Auf der USB-Platte liegen nur verschlüsselte Daten.
 
 Vor einer Änderung an der Datenbank legt der Node von selbst eine Kopie an. Die beiden Nodes dürfen eine Zwischenversion auseinanderliegen.
 
-**Zurück zur vorigen Version:** In `.env` die alte Version eintragen, zum Beispiel `TB_VERSION=0.1.0`, dann `docker compose up -d`. Meldet der Node im Log, die Datenbank stamme von einer neueren Version, die Kopie zurückspielen:
+### Agent aktualisieren
+
+Zuerst den Node aktualisieren. Er bringt die passenden Agent-Pakete mit, die Geräte brauchen dafür kein Internet.
+
+- **Windows:** Das Symbol im Infobereich meldet die neue Version. Im Fenster unter „Übersicht“ auf „Jetzt aktualisieren“ klicken. Symbol und Fenster starten sich danach selbst neu.
+- **Linux, Proxmox VE:** `sudo tandembackup-agent update`
+- **Automatisch:** an jedem Gerät einzeln einschaltbar, unter Windows mit dem Haken „Neue Versionen automatisch installieren“, sonst mit `sudo tandembackup-agent update-automatisch an`. Üblich ist aus. Eine laufende Sicherung geht vor.
+
+Vor der Installation prüft das Gerät, dass das Paket wirklich aus einem Release von TandemBackup stammt und neuer ist als das vorhandene. Ein verändertes Paket wird abgelehnt, auch wenn es vom eigenen Node kommt. Mit selbst gebauten Images bietet der Node keine Updates an.
+
+Geräte mit 0.1.0-beta.1 oder älter kennen diese Funktion noch nicht. Dort das neue Paket einmal von Hand herunterladen und darüber installieren, die Einstellungen bleiben. Das hilft auch, wenn ein sehr alter Agent den Nachweis nicht mehr prüfen kann.
+
+**Node: Zurück zur vorigen Version:** In `.env` die alte Version eintragen, zum Beispiel `TB_VERSION=0.1.0`, dann `docker compose up -d`. Meldet der Node im Log, die Datenbank stamme von einer neueren Version, die Kopie zurückspielen:
 
     docker compose stop node
     docker compose run --rm --entrypoint sh node -c 'ls /config/node.db.vor-*'

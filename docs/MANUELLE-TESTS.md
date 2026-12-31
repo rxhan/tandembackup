@@ -46,7 +46,7 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 | M6 | Windows 10 und 11 | Installation, Dienst, Pipes, Update, Entfernen unter Wine, Bedienung des Fensters unter Mono | offen |
 | M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen | offen |
 | M8 | Android mit ResticDroid | normales `restic` mit den angezeigten Zugangsdaten | offen |
-| M9 | Linux-Paket mit systemd | Installation in Debian 13 ohne laufendes systemd | offen |
+| M9 | Linux-Paket mit systemd | Installation in Debian 13, Update aus dem Agent mit systemd im Container | offen |
 | M10 | Installation auf frischem Debian 13 und auf dem Raspberry Pi | `install.sh` mit nachgebautem Docker | offen |
 | M11 | Dauer und Speicherbedarf auf dem Raspberry Pi 4 | – | offen |
 | M12 | Notfallblatt drucken und QR-Code der Einladung fotografieren | Anzeige im Browser | offen |
@@ -64,6 +64,7 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 5. Als normaler Benutzer `C:\ProgramData\TandemBackup` öffnen: Der Zugriff muss verweigert werden.
 6. Eine Datei in einen leeren Ordner wiederherstellen und vergleichen.
 7. Installationsprogramm erneut ausführen: Einstellungen bleiben, Dienst läuft.
+   - Sobald der Node eine neuere Version hat: „Jetzt aktualisieren“ klicken. Fenster und Symbol erscheinen in der neuen Version wieder, das Symbol ohne Administratorrechte („Erhöht“: Nein).
 8. Neustart, Ruhezustand: Dienst läuft danach weiter.
 
 ### M7 – Proxmox VE
