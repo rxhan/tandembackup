@@ -157,6 +157,8 @@ function Kopplung({ s, neu }: { s: Status; neu: () => Promise<void> }) {
     {weg === "an" && eingabe(t("Inhalt der Einladung"), async () => { setzeAnt((await api("POST", "/api/partner/annehmen", { Text: text })).text); await neu(); setzeWeg(""); }, t("Einladung annehmen"))}</>;
 }
 
+const Downloads = () => <><ul>{[["tandembackup-agent-setup.exe", "Windows 10/11"], ["tandembackup-agent_amd64.deb", "Debian, Ubuntu, Proxmox VE (PC, amd64)"], ["tandembackup-agent_arm64.deb", "Raspberry Pi OS, Debian (arm64)"]].map(([d, n]) => <li><a href={`/download/${d}`} download>{n}</a></li>)}</ul>
+  <p class="hinweis">{t("Die Pakete passen zur Version dieses Nodes. Eine vorhandene Installation wird aktualisiert, ihre Einstellungen bleiben.")} <a href="/download/SHA256SUMS" download>{t("Prüfsummen")}</a></p></>;
 function NeuesGeraet({ s }: { s: Status }) {
   const [art, setzeArt] = useState("windows"); const [eigenes, setzeE] = useState(false); const [code, setzeC] = useState<{ code: string; minuten: number } | null>(null);
   const [name, setzeN] = useState(""); const [zug, setzeZ] = useState<{ adresse: string; nutzer: string; passwort: string } | null>(null);
@@ -164,7 +166,7 @@ function NeuesGeraet({ s }: { s: Status }) {
   return <><div class="feld"><label for="art">{t("Welches Gerät?")}</label><select id="art" value={art} onChange={(e) => { setzeArt(e.currentTarget.value); setzeC(null); }}><option value="windows">Windows 10/11</option><option value="linux">Linux</option><option value="proxmox">Proxmox VE</option><option value="android">Android</option></select></div>
     {art !== "android" ? <>
       <label class="wahl"><input type="checkbox" checked={eigenes} onChange={(e) => { setzeE(e.currentTarget.checked); setzeC(null); }} /><span><strong>{t("Eigenes Repository für dieses Gerät")}</strong><small class="hinweis">{t("Normal teilen sich alle Geräte im Haushalt ein Repository und sparen so Platz; mit einem eigenen kann kein anderes Gerät diese Daten lesen, gleiche Dateien belegen aber doppelt Platz.")}</small></span></label>
-      <ol><li>{art === "windows" ? t("Das Installationsprogramm tandembackup-agent-setup.exe aus den Veröffentlichungen des Projekts auf dem Gerät ausführen.") : t("Das Paket tandembackup-agent.deb aus den Veröffentlichungen des Projekts installieren: sudo apt install ./tandembackup-agent_*.deb")}</li>
+      <ol><li>{art === "windows" ? <>{t("Das Installationsprogramm auf dem Gerät herunterladen und ausführen.")}<br /><a class="knopf" href="/download/tandembackup-agent-setup.exe" download>{t("Für Windows herunterladen")}</a></> : <>{t("Den Agent auf dem Gerät herunterladen und installieren:")}<pre>{`wget -O /tmp/tandembackup-agent.deb "https://${host}/download/tandembackup-agent_$(dpkg --print-architecture).deb"\nsudo apt install /tmp/tandembackup-agent.deb`}</pre></>}</li>
         <li>{art === "windows" ? t("Im Startmenü „TandemBackup“ öffnen.") : t("Einrichtung starten: sudo tandembackup-agent einrichten")}</li><li>{t("Dort Adresse und Code eingeben:")}</li></ol>
       <dl><dt>{t("Adresse des Nodes")}</dt><dd><code>{host}</code></dd></dl>
       {code && <p><span class="code">{code.code}</span><small class="hinweis">{t("Einmal gültig, {0} Minuten lang.", code.minuten)}</small></p>}
@@ -226,6 +228,7 @@ function GeraeteSeite({ s, id, neu }: { s: Status; id?: string; neu: () => Promi
   const g = s.geraete.find((x) => x.id === id); const [name, setzeN] = useState<string | null>(null);
   if (id === "neu") return <div class="schmal"><h1>{t("Gerät hinzufügen")}</h1><Karte><NeuesGeraet s={s} /></Karte></div>;
   if (!g) return <><h1>{t("Geräte und Pläne")}</h1><Karte><Geraete s={s} /><div class="knoepfe"><a class="knopf haupt" href="#/geraete/neu">{t("Gerät hinzufügen")}</a></div></Karte>
+    <Karte titel={t("Agent herunterladen")}><Downloads /></Karte>
     <Karte titel={t("Sicherungspläne")}><p class="hinweis">{t("Welche Ordner gesichert werden, legst du nur auf dem Gerät selbst fest. Der Node kennt keine Pfade und Dateinamen.")}</p><div class="rolle"><table><thead><tr><th>{t("Gerät")}</th><th>{t("Plan")}</th><th>{t("Täglich um")}</th><th>{t("Zuletzt")}</th><th>{t("Nächste Sicherung")}</th></tr></thead><tbody>{s.geraete.flatMap((x) => (x.plaene ?? []).map((p) => <tr><td>{x.name}</td><td>{p.name}</td><td>{p.zeit}</td><td>{vor(p.letzte, s.zeit)}</td><td>{p.naechste < s.zeit ? t("sobald das Gerät im Heimnetz ist") : zeitpunkt(p.naechste)}</td></tr>))}</tbody></table></div></Karte></>;
   const aendern = async (x: object) => { await api("PATCH", `/api/geraete/${g.id}`, x); await neu(); };
   return <div class="schmal"><p><a href="#/geraete">← {t("Geräte und Pläne")}</a></p><h1>{g.name}</h1>

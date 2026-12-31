@@ -115,6 +115,8 @@ pruef "Snapshot ohne VM abgelehnt" nicht zurueck "$HOST" 202
 pruef "Fehler von Proxmox kommt an" sh -c "docker exec $P-geraet touch /neu/voll; docker exec $P-geraet tandembackup-agent api POST /api/pve/wiederherstellen '{\"snapshot\":\"$Q\",\"quelle\":\"b\",\"neue_id\":\"203\",\"storage\":\"local-lvm\"}' 2>&1 | grep -q 'Proxmox meldet: .*kein Platz'"
 fi
 
+[ $TEIL != proxmox ] || . test/integration/fenster.sh
+
 if [ $TEIL = sicherung ]; then
 echo "== Zweites Gerät, Deduplizierung (Kriterium 7, verkleinert auf 100 MB)"
 geraet zwei; dienst zwei; anmelden zwei Rechner || bad "zweites Gerät"

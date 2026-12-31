@@ -67,6 +67,13 @@ api a PATCH /api/einstellungen '{"assistent_fertig":true}' >/dev/null
 
 echo "== Dashboard"
 b dashboard | tee "$T/b2"; FEHLER=$((FEHLER+$(grep -c '^FAIL' "$T/b2"))); grep -q '^FERTIG' "$T/b2" || bad "Browserlauf abgebrochen"
+echo "== Agent-Pakete vom Node"
+laden() { in_ geraet sh -c "mkdir -p /pak && cd /pak && for f in tandembackup-agent-setup.exe tandembackup-agent_amd64.deb tandembackup-agent_arm64.deb SHA256SUMS; do curl -sfO --cacert /ca.pem --resolve node.example.com:$WEB:$IP4 https://node.example.com:$WEB/download/\$f || exit 1; done; sha256sum -c SHA256SUMS && [ \$(wc -l <SHA256SUMS) = 3 ]"; }
+pruef "Pakete für Windows und Linux ohne Anmeldung, Prüfsummen stimmen" laden
+pruef "andere Dateien gibt es dort nicht" sh -c "! docker exec $P-geraet curl -sfk --path-as-is https://$IP4:$WEB/download/..%2f..%2f..%2fetc%2fpasswd"
+nichtoffen() { [ "$(in_ aussen curl -sk -m 3 -o /dev/null -w '%{http_code}' "https://[2001:db8:${G}a::10]:$WEB/download/SHA256SUMS")" = 000 ]; }
+pruef "von außen nicht erreichbar" nichtoffen
+
 echo "== Kommandozeile am Gerät"
 g() { docker exec "$P-$1" tandembackup-agent "${@:2}"; }
 ruhig() { g geraet zustand --json | grep -q '"lauf":{"aktiv":false'; }

@@ -29,6 +29,15 @@ for a in amd64 arm64; do
 	cp $w/usr/bin/tandembackup-agent $w/usr/lib/tandembackup-agent/restic linux/tandembackup-agent.service /ein/LICENSE /ein/LICENSE.restic $t/
 	tar czf /aus/$(basename $t).tar.gz --owner 0 --group 0 -C /tmp/tar $(basename $t)
 done
-cp windows/* /ein/windows_amd64/; cp /ein/LICENSE /ein/LICENSE.restic /ein/windows_amd64/
+# Windows Forms und .NET Framework 4 gehören zu Windows 10 und 11, es kommt keine Laufzeit dazu.
+z=$(echo "$V" | sed 's/[~+-].*//').0
+echo "[assembly: System.Reflection.AssemblyVersion(\"$z\")] [assembly: System.Reflection.AssemblyFileVersion(\"$z\")]" >/tmp/version.cs
+mcs -target:winexe -platform:anycpu -optimize+ -warnaserror+ -win32icon:windows/gui/tandembackup.ico -resource:/ein/en.json,en.json \
+	-r:System.Windows.Forms.dll,System.Drawing.dll,System.Web.Extensions.dll -out:/ein/windows_amd64/TandemBackup.exe windows/gui/*.cs /tmp/version.cs
+cp windows/setup.nsi /ein/windows_amd64/; cp windows/gui/tandembackup.ico /ein/windows_amd64/TandemBackup.ico; cp /ein/LICENSE /ein/LICENSE.restic /ein/windows_amd64/
 cd /ein/windows_amd64; makensis -V2 -DVERSION="$V" -DAUSGABE=/aus/tandembackup-agent-setup.exe setup.nsi
 cd /aus; sha256sum * >SHA256SUMS
+# Dieselben Pakete liefert der Node unter /download/ aus, ohne Version im Namen.
+mkdir -p /download; cp tandembackup-agent-setup.exe /download/
+for a in amd64 arm64; do cp tandembackup-agent_*_$a.deb /download/tandembackup-agent_$a.deb; done
+cd /download; sha256sum * >SHA256SUMS; chmod 644 *

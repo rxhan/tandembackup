@@ -6,6 +6,7 @@ toolchain go1.26.12
 
 require (
 	filippo.io/age v1.4.0
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/boombuler/barcode v1.2.0
 	github.com/miekg/dns v1.1.74
 	github.com/pquerna/otp v1.5.0

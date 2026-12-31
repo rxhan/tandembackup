@@ -4,7 +4,7 @@ WORKDIR /web/quelle
 COPY web/quelle/package.json web/quelle/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/quelle ./
-RUN mkdir -p ../dist ../agent/dist && npx tsc --noEmit && node bau.mjs
+RUN mkdir -p ../dist && npx tsc --noEmit && node bau.mjs
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS quelle
 WORKDIR /src
@@ -14,7 +14,6 @@ COPY cmd cmd
 COPY internal internal
 COPY web web
 COPY --from=web /web/dist web/dist
-COPY --from=web /web/agent/dist web/agent/dist
 
 FROM quelle AS bau
 ARG TARGETOS TARGETARCH VERSION=dev
@@ -42,14 +41,19 @@ RUN cd /tmp && lade() { wget -qO "$1" "https://github.com/restic/restic/releases
  && unzip -q "restic_${RESTIC}_windows_amd64.zip" && mv "restic_${RESTIC}_windows_amd64.exe" /out/windows_amd64/restic.exe && rm restic_*
 
 FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS pakete-bau
-RUN apt-get update && apt-get install -y --no-install-recommends nsis && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nsis mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil && rm -rf /var/lib/apt/lists/*
 COPY --from=agenten /out /ein
 COPY LICENSE /ein/LICENSE
 COPY pakete/LICENSE.restic /ein/
 COPY pakete /pakete
+COPY web/quelle/en.json /ein/en.json
 WORKDIR /pakete
 ARG VERSION=dev
 RUN VERSION=$VERSION sh bauen.sh
+
+# Nur für Tests: das Windows-Programm allein
+FROM scratch AS gui
+COPY --from=pakete-bau /ein/windows_amd64/TandemBackup.exe /
 
 FROM scratch AS pakete
 COPY --from=pakete-bau /aus /
@@ -87,6 +91,7 @@ COPY --from=acme /opt/acme.sh /opt/acme.sh
 COPY --from=restserver /out/rest-server /usr/local/bin/rest-server
 COPY --from=restserver /out/LICENSE /usr/share/licenses/rest-server/LICENSE
 COPY --from=bau /out/node /usr/local/bin/node
+COPY --from=pakete-bau /download /usr/share/tandembackup/pakete
 USER 10001:10001
 ENV HOME=/tmp
 ENTRYPOINT ["node"]

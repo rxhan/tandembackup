@@ -43,7 +43,7 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 
 | Nr. | Was | Automatisch geprüft ist bereits | Ergebnis |
 |---|---|---|---|
-| M6 | Windows 10 und 11 | Installation, Dienst, Update, Entfernen unter Wine | offen |
+| M6 | Windows 10 und 11 | Installation, Dienst, Pipes, Update, Entfernen unter Wine, Bedienung des Fensters unter Mono | offen |
 | M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen | offen |
 | M8 | Android mit ResticDroid | normales `restic` mit den angezeigten Zugangsdaten | offen |
 | M9 | Linux-Paket mit systemd | Installation in Debian 13 ohne laufendes systemd | offen |
@@ -54,7 +54,11 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 
 ### M6 – Windows
 1. `tandembackup-agent-setup.exe` ausführen. Die Warnung von SmartScreen ist erwartet.
-2. „Jetzt einrichten?“ mit Ja beantworten. Der Browser öffnet die Oberfläche. Läuft er **ohne** Administratorrechte? (Task-Manager > Details > Spalte „Erhöht“)
+2. „Jetzt einrichten?“ mit Ja beantworten, das Fenster öffnet sich. Im Task-Manager > Details, Spalte „Erhöht“: `TandemBackup.exe` läuft zweimal, das Fenster mit „Ja“, das Symbol im Infobereich mit „Nein“.
+   - Symbol doppelt anklicken: Windows fragt nach Administratorrechten. Mit „Nein“ öffnet sich nichts.
+   - In einer normalen Eingabeaufforderung: `"C:\Program Files\TandemBackup\tandembackup-agent.exe" zustand` muss abgelehnt werden, `status` antwortet sofort.
+   - Nach Ab- und Anmelden ist das Symbol wieder da. „Jetzt sichern“ dort startet eine Sicherung ohne Rechteabfrage.
+   - Notfallblatt ansehen und drucken: alles auf einer Seite, QR-Code lesbar.
 3. Koppeln, Notfallblatt drucken, Ordner „Dokumente“ sichern. Dabei eine Word-Datei geöffnet lassen. Sie muss in der Sicherung sein (VSS).
 4. Zeitplan auf eine Zeit legen, zu der der Rechner aus ist. Nach dem Einschalten wird die Sicherung nachgeholt.
 5. Als normaler Benutzer `C:\ProgramData\TandemBackup` öffnen: Der Zugriff muss verweigert werden.

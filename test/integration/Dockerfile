@@ -30,3 +30,13 @@ WORKDIR /b
 COPY test/integration/browser/package.json test/integration/browser/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 CMD ["sleep", "3600"]
+
+# Führt das Windows-Programm unter Mono aus, mit dem Linux-Agent als Gegenstelle.
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS fenster
+RUN apt-get update && apt-get install -y --no-install-recommends mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil libmono-system-drawing4.0-cil xvfb xauth fonts-dejavu-core ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=tandembackup-gui:dev /TandemBackup.exe /w/
+COPY --from=tandembackup-agent:dev /tandembackup-agent /usr/local/bin/
+COPY --from=bau /out/restic /usr/local/bin/
+COPY test/integration/fenster.cs /w/
+RUN cd /w && mcs -out:Pruefung.exe -r:TandemBackup.exe,System.Windows.Forms.dll,System.Drawing.dll fenster.cs
+CMD ["sleep", "3600"]

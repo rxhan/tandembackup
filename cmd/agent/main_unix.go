@@ -2,12 +2,7 @@
 
 package main
 
-import (
-	"errors"
-	"net/http"
-)
+import "errors"
 
-func systemBefehl([]string) error  { return errors.New(hilfe) }
-func ohneBefehl() error            { return errors.New(hilfe) }
-func anmelden(*http.Request) error { return nil } // den Socket öffnet nur root
-func oberflaeche() http.Handler    { return http.NotFoundHandler() }
+func systemBefehl([]string) error { return errors.New(hilfe) }
+func ohneBefehl() error           { return errors.New(hilfe) }

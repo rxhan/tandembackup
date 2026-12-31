@@ -59,9 +59,8 @@ type Zustand struct {
 	Versuch    map[string]int64    `json:"versuch"` // Plan → letzter Versuch
 	Bekannt    map[string]bool     `json:"bekannt"` // Snapshots nach der letzten Wartung
 	Geloescht  map[string]bool     `json:"geloescht"`
-	Akzeptiert map[string]bool     `json:"akzeptiert"`         // geprüfte Auffälligkeiten
-	Offen      []protokoll.Bericht `json:"offen"`              // noch nicht zugestellte Berichte
-	UIToken    string              `json:"ui_token,omitempty"` // nur Windows
+	Akzeptiert map[string]bool     `json:"akzeptiert"` // geprüfte Auffälligkeiten
+	Offen      []protokoll.Bericht `json:"offen"`      // noch nicht zugestellte Berichte
 }
 
 // Protokollzeile ist eine lokale Meldung, darf Pfade enthalten.
@@ -142,11 +141,6 @@ func Neu(ordner, version string) (*Agent, error) {
 		if a.z.Name, _ = os.Hostname(); a.z.Name == "" {
 			a.z.Name = "geraet"
 		}
-	}
-	if !mitWeb {
-		a.z.UIToken = ""
-	} else if a.z.UIToken == "" {
-		a.z.UIToken = zufall(20)
 	}
 	t := &http.Transport{DialContext: a.waehle, MaxIdleConnsPerHost: 16, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, IdleConnTimeout: time.Minute, ResponseHeaderTimeout: 3 * time.Minute}
 	a.client = &http.Client{Transport: t}

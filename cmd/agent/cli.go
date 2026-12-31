@@ -58,7 +58,8 @@ Verwaltungsgerät
   freigeben [--ja]                   geprüfte Auffälligkeiten freigeben
 
 Sonstiges
-  api METHODE PFAD [JSON]            lokale Schnittstelle für Skripte
+  api METHODE PFAD [JSON | -]        lokale Schnittstelle für Skripte, - liest JSON von der Eingabe
+  status                             kurzer Zustand als JSON (unter Windows ohne Administratorrechte)
   dienst                             als Dienst laufen (startet das System)
   version`
 
@@ -80,14 +81,11 @@ func ruf(methode, pfad string, rein any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(methode, "http://"+agent.UIAdresse+pfad, bytes.NewReader(b)) //nolint:gosec // fester Host, die Verbindung geht immer an den eigenen Dienst
+	req, err := http.NewRequest(methode, "http://agent"+pfad, bytes.NewReader(b)) //nolint:gosec // fester Host, die Verbindung geht immer an den eigenen Dienst
 	if err != nil {
 		return nil, err
 	}
-	if err := anmelden(req); err != nil {
-		return nil, err
-	}
-	c := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: agent.Verbinden(ordner())}}
+	c := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: agent.Verbinden(ordner(), agent.Offen(methode, req.URL.Path))}}
 	r, err := c.Do(req) //nolint:gosec // siehe oben
 	if errors.Is(err, os.ErrPermission) {
 		return nil, errors.New("Bitte mit Administratorrechten ausführen (Linux: sudo)")
@@ -554,6 +552,12 @@ func befehl(arg []string) error {
 			_, err = os.Stdout.Write(b)
 		}
 		return err
+	case "status":
+		b, err := ruf("GET", "/api/status", nil)
+		if err == nil {
+			_, err = os.Stdout.Write(b)
+		}
+		return err
 	case "protokoll":
 		z, err := hole[zustand]("/api/zustand")
 		if err != nil {
@@ -685,7 +689,13 @@ func befehl(arg []string) error {
 			return errors.New(hilfe)
 		}
 		var rein any
-		if len(arg) > 3 {
+		if len(arg) == 4 && arg[3] == "-" { // Geheimnisse gehören nicht in die Prozessliste
+			b, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+			if err != nil {
+				return err
+			}
+			rein = json.RawMessage(b)
+		} else if len(arg) > 3 {
 			rein = json.RawMessage(strings.Join(arg[3:], " "))
 		}
 		b, err := ruf(arg[1], arg[2], rein)

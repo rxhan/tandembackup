@@ -29,7 +29,7 @@ func dienst(ctx context.Context) error {
 	if err := a.Starten(ctx); err != nil {
 		return err
 	}
-	return a.Bedienen(ctx, oberflaeche())
+	return a.Bedienen(ctx)
 }
 
 func main() {

@@ -23,7 +23,8 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
 ## Befehle
     go vet ./... && go test ./...
     docker build --target netz -t tandembackup-netz:dev . && docker build --target node -t tandembackup-node:dev . && docker build --target agent -t tandembackup-agent:dev .
-    for t in fakes werkzeug geraet browser; do docker build -f test/integration/Dockerfile --target $t -t tandembackup-$t:dev .; done
+    docker build --target gui -t tandembackup-gui:dev .
+    for t in fakes werkzeug geraet browser fenster; do docker build -f test/integration/Dockerfile --target $t -t tandembackup-$t:dev .; done
     bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]   # ohne Angabe: alle, rund 12 min
     BILDER=<ordner> bash test/integration/lauf.sh oberflaeche   # legt Bildschirmfotos ab
     test/integration/alt.sh <Tag oder Commit>   # Images der Vorversion für die Gruppe update
@@ -31,10 +32,11 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
     test/install.sh; test/versionen.sh
 
 ## Oberfläche
-- `web/quelle`: `node.tsx` (Node), `agent.tsx` (lokal am Gerät, nur Windows), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist` und `web/agent/dist`.
+- `web/quelle`: `node.tsx` (Node), `gemein.tsx`, `diagramm.tsx`. Der Docker-Build erzeugt `web/dist`.
 - Deutscher Text ist der Schlüssel, `en.json` die Übersetzung, auch für Meldungen des Servers. `node pruefe.mjs` muss fehlerfrei sein (`--liste` zeigt fehlende).
 - Pfade und Dateinamen nur am Gerät (Agent).
-- Linux und Proxmox: keine Weboberfläche, alles über `cmd/agent/cli.go`. Jede neue Funktion des Agents braucht dort einen Befehl.
+- Windows: `pakete/windows/gui` (C#, Windows Forms, nur Bordmittel des .NET Framework 4). Das Symbol im Infobereich läuft ohne Administratorrechte und kennt nur `/api/status` und „Jetzt sichern“, alles andere läuft im Fenster mit Administratorrechten. Zugriffsschutz: zwei Named Pipes in `internal/agent/system_windows.go`.
+- Der Agent öffnet auf keinem System einen Port. Linux und Proxmox: keine Oberfläche, alles über `cmd/agent/cli.go`. Jede neue Funktion des Agents braucht dort einen Befehl.
 
 ## Prototyp (Phase 0)
 Braucht `restic` 0.20.0, `rest-server` 0.15.0 und das gebaute Programm im `PATH`.

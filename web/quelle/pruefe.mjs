@@ -5,8 +5,9 @@ import { readdirSync, readFileSync } from "node:fs";
 const en = JSON.parse(readFileSync("en.json", "utf8"));
 const gefunden = new Set();
 const lies = (s) => JSON.parse(`"${s}"`);
-for (const f of ["gemein.tsx", "diagramm.tsx", "node.tsx", "agent.tsx"]) {
-  for (const m of readFileSync(f, "utf8").matchAll(/\bt\("((?:[^"\\]|\\.)*)"/g)) gefunden.add(lies(m[1]));
+const gui = "../../pakete/windows/gui/";
+for (const f of ["gemein.tsx", "diagramm.tsx", "node.tsx", ...readdirSync(gui).filter((x) => x.endsWith(".cs")).map((x) => gui + x)]) {
+  for (const m of readFileSync(f, "utf8").matchAll(/\b(?:t|T|new AgentFehler)\("((?:[^"\\]|\\.)*)"/g)) gefunden.add(lies(m[1]));
 }
 // Go: deutsche Sätze in Meldungen. Verkettete Teile werden zu {0}, {1} …
 const go = [];
