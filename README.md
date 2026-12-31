@@ -26,7 +26,7 @@ Gespeichert wird im Format von [restic](https://restic.net). Im Notfall genügen
 ## Schnellstart
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.3/tandembackup-node.tar.gz | tar xz
+curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.4/tandembackup-node.tar.gz | tar xz
 sudo tandembackup/install.sh /mnt/backup
 ```
 
