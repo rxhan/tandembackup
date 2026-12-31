@@ -590,6 +590,7 @@ func KonfigLaden(ordner string, r io.Reader, passwort string) error {
 func (k *Knoten) Web(oberflaeche http.Handler) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
+	m.HandleFunc("GET /download/{name}", paket)
 	m.HandleFunc("/r/{repo}/{rest...}", k.geraeteRepo)
 	m.HandleFunc("/b/{repo}/{rest...}", k.partnerRepo)
 	m.HandleFunc("POST /agent/koppeln", k.koppeln)

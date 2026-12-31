@@ -34,10 +34,10 @@ Alle `docker compose`-Befehle laufen auf dem Node im Ordner `tandembackup`. „P
 
 ## 2. Geräte
 
-Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten.
+Unter „Geräte“ im Node einen Kopplungscode erzeugen. Er gilt einmal und 15 Minuten. Dort lädst du auch den Agent herunter, passend zur Version deines Nodes. Zum Aktualisieren eines Geräts das neue Paket einfach darüber installieren.
 
 - **Windows 10/11:** `tandembackup-agent-setup.exe` ausführen, danach „TandemBackup“ im Startmenü öffnen. Windows fragt nach Administratorrechten, weil dort das Passwort deiner Sicherungen liegt. Das Symbol im Infobereich zeigt ohne diese Rechte, ob alles läuft: grün gut, orange Hinweis, rot Problem. Über das Symbol startest du auch eine Sicherung.
-- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./tandembackup-agent_*.deb`, danach `sudo tandembackup-agent einrichten`. Der Befehl fragt alles Nötige ab. Auch danach läuft alles über die Kommandozeile, siehe unten.
+- **Debian, Ubuntu, Raspberry Pi OS:** den im Node angezeigten Befehl zum Herunterladen und Installieren ausführen, danach `sudo tandembackup-agent einrichten`. Der Befehl fragt alles Nötige ab. Auch danach läuft alles über die Kommandozeile, siehe unten.
 - **Proxmox VE:** wie Debian, auf dem Host. `einrichten` bietet einen Plan für alle VMs an, einzelne wählt `plan-vm`. Der Agent sichert die VMs einzeln und dazu die Host-Konfiguration.
 - **Android:** siehe unten.
 
@@ -57,7 +57,7 @@ Der Agent öffnet keinen Port. Seinen Socket in `/var/lib/tandembackup-agent` er
 
 Der Agent erzeugt das **Notfallblatt**. Zweimal drucken und getrennt aufbewahren. Erst nach Eingabe des Prüfcodes vom Blatt beginnen die Sicherungen.
 
-Alle Pakete prüfen: `sha256sum -c SHA256SUMS --ignore-missing` und `gh attestation verify <Datei> --repo rxhan/tandembackup`.
+Der Node liefert die Pakete im Heimnetz ohne Anmeldung aus. Wer ihm dabei nicht vertrauen will, nimmt sie aus einem Release auf GitHub (sobald es eines gibt) und prüft sie: `sha256sum -c SHA256SUMS --ignore-missing` und `gh attestation verify <Datei> --repo rxhan/tandembackup`.
 
 ### Android
 

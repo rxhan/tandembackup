@@ -37,3 +37,7 @@ mcs -target:winexe -platform:anycpu -optimize+ -warnaserror+ -win32icon:windows/
 cp windows/setup.nsi /ein/windows_amd64/; cp windows/gui/tandembackup.ico /ein/windows_amd64/TandemBackup.ico; cp /ein/LICENSE /ein/LICENSE.restic /ein/windows_amd64/
 cd /ein/windows_amd64; makensis -V2 -DVERSION="$V" -DAUSGABE=/aus/tandembackup-agent-setup.exe setup.nsi
 cd /aus; sha256sum * >SHA256SUMS
+# Dieselben Pakete liefert der Node unter /download/ aus, ohne Version im Namen.
+mkdir -p /download; cp tandembackup-agent-setup.exe /download/
+for a in amd64 arm64; do cp tandembackup-agent_*_$a.deb /download/tandembackup-agent_$a.deb; done
+cd /download; sha256sum * >SHA256SUMS; chmod 644 *

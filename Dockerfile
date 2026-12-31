@@ -91,6 +91,7 @@ COPY --from=acme /opt/acme.sh /opt/acme.sh
 COPY --from=restserver /out/rest-server /usr/local/bin/rest-server
 COPY --from=restserver /out/LICENSE /usr/share/licenses/rest-server/LICENSE
 COPY --from=bau /out/node /usr/local/bin/node
+COPY --from=pakete-bau /download /usr/share/tandembackup/pakete
 USER 10001:10001
 ENV HOME=/tmp
 ENTRYPOINT ["node"]

@@ -233,6 +233,7 @@ Empfehlung: **Eigenentwicklung**, ohne Code aus Backrest.
 2. **Pfade und Dateinamen nur am Gerät.** Laut Abschnitt 2 und 6 soll die Weboberfläche Sicherungspläne verwalten und das Durchsuchen von Snapshots anzeigen. Kriterium 2 verlangt, dass auf dem Node keine Dateinamen zu finden sind. Vorschlag: Der Node zeigt nur Planname, Zeitplan, Größen und Fehlercodes. Pfade und Snapshot-Inhalte zeigt ausschließlich der Agent auf dem Gerät: unter Linux und Proxmox VE die Kommandozeile über einen Socket nur für root, unter Windows ein eigenes Programm über eine Named Pipe nur für Administratoren. Eine zweite Pipe gibt angemeldeten Benutzern nur Kurzstatus und „Jetzt sichern“.
 3. **Standard-Aufbewahrung** `--keep-within 1y` statt ausgedünnter Regeln (5.4).
 4. **Eigenes Repository für Smartphones** als Vorauswahl, gemeinsames für PCs (5.3).
+   Ausnahme von „der Node kann nichts lesen“: Der Node liefert Agent-Pakete aus. Ein übernommener Node könnte neuen Installationen ein verändertes Paket geben. Agents aktualisieren sich deshalb nie von selbst, und Pakete aus einem GitHub-Release lassen sich per Herkunftsnachweis prüfen.
 5. **Lokaler Zugang im Agent**, damit Sicherungen ohne Internet und DNS laufen (Abschnitt 6).
 
 ### Angaben von dir
