@@ -38,7 +38,7 @@ Einrichten
 
 Sichern
   zustand [--json]                   Zustand anzeigen
-  protokoll                          letzte Meldungen anzeigen
+  protokoll                          Sicherungen, Wiederherstellungen und andere Ereignisse anzeigen
   sichern                            alle Pläne jetzt ausführen
   plaene                             Pläne anzeigen
   plan [--ohne MUSTER]… [--nicht-nachholen] NAME HH:MM ORDNER…
@@ -50,7 +50,8 @@ Sichern
 
 Wiederherstellen (--partner liest die Kopie beim Partner)
   staende [--partner]                gesicherte Stände anzeigen
-  dateien [--partner] STAND [ORDNER] Inhalt eines Stands anzeigen
+  dateien [--partner] STAND [ORDNER]
+                                     Inhalt eines Stands anzeigen
   wiederherstellen [--partner] [--ueberschreiben] --ziel ORDNER STAND [PFAD…]
   vms                                VMs und Container dieses Hosts anzeigen (Proxmox)
   vm-wiederherstellen [--partner] STAND NEUE-ID SPEICHER
@@ -176,7 +177,7 @@ func lese(f *flag.FlagSet, arg []string, mindestens, hoechstens int) ([]string, 
 	var rest []string
 	for {
 		if err := f.Parse(arg); err != nil {
-			return nil, fmt.Errorf("%w\n\n%s", err, hilfe)
+			return nil, optionFehler(f.Name(), err)
 		}
 		n := len(arg) - f.NArg()
 		if f.NArg() == 0 || n > 0 && arg[n-1] == "--" {
@@ -186,7 +187,7 @@ func lese(f *flag.FlagSet, arg []string, mindestens, hoechstens int) ([]string, 
 		rest, arg = append(rest, f.Arg(0)), f.Args()[1:]
 	}
 	if len(rest) < mindestens || hoechstens >= 0 && len(rest) > hoechstens {
-		return nil, errors.New(hilfe)
+		return nil, anzahlFehler(f.Name(), rest)
 	}
 	return rest, nil
 }
@@ -569,6 +570,10 @@ func befehl(arg []string) error {
 		}
 		return err
 	}
+	if s := schreibweise(arg[0]); s != "" && willHilfe(arg[1:]) {
+		fmt.Println("Aufruf: tandembackup-agent " + s)
+		return nil
+	}
 	switch arg[0] {
 	case "einrichten":
 		return einrichten()
@@ -625,11 +630,11 @@ func befehl(arg []string) error {
 		}
 		return err
 	case "protokoll":
-		z, err := hole[zustand]("/api/zustand")
+		l, err := hole[[]agent.Protokollzeile]("/api/protokoll")
 		if err != nil {
 			return err
 		}
-		for _, m := range z.Protokoll {
+		for _, m := range l {
 			fmt.Printf("%s  %-6s  %s\n", wann(m.Zeit), map[bool]string{true: "ok", false: "FEHLER"}[m.OK], sauber(m.Text))
 		}
 		return nil
@@ -666,10 +671,11 @@ func befehl(arg []string) error {
 		if err != nil {
 			return err
 		}
-		if a[0] != "an" && a[0] != "aus" {
-			return errors.New(hilfe)
+		an, err := anAus(arg[0], a[0])
+		if err != nil {
+			return err
 		}
-		return gut(nachholen(a[1], a[0] == "an"), "Gespeichert.")
+		return gut(nachholen(a[1], an), "Gespeichert.")
 	case "sichern", "pruefen", "testen", "aufraeumen":
 		art := map[string]string{"sichern": "sicherung", "pruefen": "pruefung", "testen": "testrestore", "aufraeumen": "wartung"}[arg[0]]
 		return gut(sende("POST", "/api/jetzt/"+art, nil), "Gestartet. Fortschritt: tandembackup-agent zustand")
@@ -763,7 +769,7 @@ func befehl(arg []string) error {
 		}), "Fertig. Bitte in Proxmox starten und prüfen.")
 	case "api":
 		if len(arg) < 3 {
-			return errors.New(hilfe)
+			return anzahlFehler(arg[0], arg[1:])
 		}
 		var rein any
 		if len(arg) == 4 && arg[3] == "-" { // Geheimnisse gehören nicht in die Prozessliste
@@ -791,10 +797,11 @@ func befehl(arg []string) error {
 		if err != nil {
 			return err
 		}
-		if a[0] != "an" && a[0] != "aus" {
-			return errors.New(hilfe)
+		an, err := anAus(arg[0], a[0])
+		if err != nil {
+			return err
 		}
-		return gut(sende("PUT", "/api/update", map[string]bool{"automatisch": a[0] == "an"}), "Gespeichert.")
+		return gut(sende("PUT", "/api/update", map[string]bool{"automatisch": an}), "Gespeichert.")
 	case "version":
 		fmt.Println(version)
 		return nil

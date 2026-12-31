@@ -211,6 +211,12 @@ func (k *Knoten) ereignis(stufe, art, text string) (neu bool) {
 	return true
 }
 
+// vermerk hält einen Vorgang immer fest, ohne zu benachrichtigen.
+func (k *Knoten) vermerk(stufe, art, text string) {
+	slog.Info("Ereignis", "stufe", stufe, "art", art, "text", text)
+	_ = k.DB.Vermerke(stufe, art, text)
+}
+
 // Starten startet alle Hintergrundaufgaben. netz muss bereit sein.
 func (k *Knoten) Starten(ctx context.Context) error {
 	if err := k.netzAnwenden(ctx); err != nil {

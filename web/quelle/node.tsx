@@ -243,7 +243,7 @@ function GeraeteSeite({ s, id, neu }: { s: Status; id?: string; neu: () => Promi
 
 // --- Verlauf
 type Bericht = { id: number; name: string; art: string; plan: string; ok: number; code: string; text?: string; start: number; ende: number; gelesen: number; neu: number; gepackt: number };
-const artName = () => ({ sicherung: t("Sicherung"), pruefung: t("Prüfung"), wartung: t("Aufräumen"), testrestore: t("Test-Wiederherstellung") } as Record<string, string>);
+const artName = () => ({ sicherung: t("Sicherung"), pruefung: t("Prüfung"), wartung: t("Aufräumen"), testrestore: t("Test-Wiederherstellung"), wiederherstellung: t("Wiederherstellung") } as Record<string, string>);
 function Verlauf({ s }: { s: Status }) {
   const [tage, setzeT] = useState(1); const [eig, setzeEig] = useState<[string, string]>(["", ""]); const [ende, setzeEnde] = useState(() => Math.floor(Date.now() / 1000));
   const [von, bis] = tage ? [ende - tage * 86400, ende] : [Date.parse(eig[0]) / 1000 || ende - 86400, (Date.parse(eig[1]) / 1000 || ende) + 0];
@@ -269,7 +269,7 @@ const Wieder = () => <div class="schmal"><h1>{t("Wiederherstellen")}</h1><Karte>
   <Karte titel={t("Dieser Node ist ausgefallen")}><p>{t("Hole den Datenträger deines Tandempartners oder eine Kopie davon. Mit dem Passwort vom Notfallblatt liest ihn das normale Programm restic, ganz ohne diese Software. Die Befehle stehen auf dem Notfallblatt.")}</p></Karte></div>;
 
 function Protokoll() {
-  const { d } = useDaten<{ id: number; zeit: number; stufe: string; text: string }[]>("/api/ereignisse", 10000); const [nur, setze] = useState(false); const l = (d ?? []).filter((x) => !nur || x.stufe !== "info");
+  const [nur, setze] = useState(false); const { d } = useDaten<{ id: number; zeit: number; stufe: string; text: string }[]>("/api/ereignisse" + (nur ? "?nur=warnungen" : ""), 10000); const l = d ?? [];
   return <><h1>{t("Protokoll")}</h1><Karte><label class="wahl"><input type="checkbox" checked={nur} onChange={(e) => setze(e.currentTarget.checked)} />{t("Nur Warnungen und Fehler")}</label>{l.length ? <div class="rolle"><table><tbody>{l.map((x) => <tr key={x.id}><td style="white-space:nowrap">{zeitpunkt(x.zeit)}</td><td><Zeichen stufe={alsStufe(x.stufe)} /></td><td>{ts(x.text)}</td></tr>)}</tbody></table></div> : <p class="leer">{t("Keine Einträge.")}</p>}</Karte></>;
 }
 

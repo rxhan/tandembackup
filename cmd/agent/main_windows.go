@@ -97,7 +97,7 @@ func systemBefehl(arg []string) error {
 		defer s.Close()
 		return errors.Join(stoppe(s), s.Delete())
 	}
-	return errors.New(hilfe)
+	return unbekannt(arg[0])
 }
 
 // stoppe wartet, bis der Dienst die Programmdatei freigibt.

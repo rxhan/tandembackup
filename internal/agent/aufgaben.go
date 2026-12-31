@@ -33,11 +33,11 @@ func (a *Agent) ausfuehren(ctx context.Context, art, plan, titel string, f func(
 	defer a.setzeLauf(Lauf{})
 	b := protokoll.Bericht{Art: art, Plan: plan, Start: time.Now().Unix()}
 	err := f(&b)
-	b.OK, b.Code = err == nil, codeVon(err)
+	b.OK, b.Code, b.Ende = err == nil, codeVon(err), time.Now().Unix()
 	if err != nil {
 		a.notiz(false, titel+": "+protokoll.Klartext(b.Code)+" "+err.Error())
 	} else {
-		a.notiz(true, titel+": erfolgreich")
+		a.notiz(true, titel+": erfolgreich, "+b.Kennzahlen())
 	}
 	a.berichten(ctx, b)
 	return err
@@ -140,9 +140,13 @@ func (a *Agent) sichereDateien(ctx context.Context, p Plan, b *protokoll.Bericht
 	return err
 }
 
+// maxUngelesen verhindert, dass ein Lauf ältere Einträge aus dem Protokoll verdrängt.
+const maxUngelesen = 20
+
 // backup ruft „restic backup“ auf und liest Fortschritt und Kennzahlen.
 func (a *Agent) backup(ctx context.Context, b *protokoll.Bericht, plan string, arg []string) error {
 	voll := append([]string{"backup", "--json", "--retry-lock", "15m", "--host", a.lies().Name, "--tag", "plan:" + strings.ReplaceAll(plan, ",", " ")}, arg...)
+	ungelesen := 0
 	_, err := a.restic(ctx, eigener, func(z []byte) {
 		var m struct {
 			Typ     string  `json:"message_type"`
@@ -160,11 +164,16 @@ func (a *Agent) backup(ctx context.Context, b *protokoll.Bericht, plan string, a
 		case "status":
 			a.anteil(m.Anteil, "")
 		case "error":
-			a.notiz(false, "Nicht gelesen: "+m.Item+" "+m.Fehler.Message)
+			if ungelesen++; ungelesen <= maxUngelesen {
+				a.notiz(false, "Nicht gelesen: "+m.Item+" "+m.Fehler.Message)
+			}
 		case "summary":
 			b.Gelesen, b.Neu, b.Gepackt = b.Gelesen+m.Gelesen, b.Neu+m.Neu, b.Gepackt+m.Gepackt
 		}
 	}, voll...)
+	if n := ungelesen - maxUngelesen; n > 0 {
+		a.notiz(false, fmt.Sprintf("Weitere %d Dateien wurden nicht gelesen", n))
+	}
 	return err
 }
 
@@ -303,6 +312,7 @@ func (a *Agent) warten(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	a.notiz(true, fmt.Sprintf("Aufgeräumt: %d alte Stände gelöscht, %d bleiben", len(weg), len(nachher)))
 	if err := a.aendere(func(z *Zustand) {
 		z.Bekannt = map[string]bool{}
 		for _, s := range nachher {

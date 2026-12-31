@@ -88,12 +88,18 @@ func (a *Agent) sicherePVE(ctx context.Context, p Plan, b *protokoll.Bericht) er
 			}
 			arg = append(arg, ich, "vma-strom")
 		}
-		if err := a.backup(ctx, b, p.Name, append(arg, vzdumpBefehl, g.ID, "--stdout", "--mode", "snapshot", "--compress", "0", "--quiet", "1")); err != nil {
+		teil := protokoll.Bericht{Art: protokoll.Sicherung, Start: time.Now().Unix()}
+		err := a.backup(ctx, &teil, p.Name, append(arg, vzdumpBefehl, g.ID, "--stdout", "--mode", "snapshot", "--compress", "0", "--quiet", "1"))
+		teil.Ende = time.Now().Unix()
+		b.Gelesen, b.Neu, b.Gepackt = b.Gelesen+teil.Gelesen, b.Neu+teil.Neu, b.Gepackt+teil.Gepackt
+		if err != nil {
 			if codeVon(err) == "platte_voll" { // alles Weitere würde nur neue Reste hochladen
 				return err
 			}
 			fehl = append(fehl, g.ID+": "+err.Error())
+			continue
 		}
+		a.notiz(true, fmt.Sprintf("VM oder Container %s „%s“ gesichert: %s", g.ID, g.Name, teil.Kennzahlen()))
 	}
 	host := p
 	host.Pfade = nil
@@ -181,6 +187,8 @@ func (a *Agent) StellePVEWieder(ctx context.Context, w PVEAuftrag) error {
 	defer a.arbeit.Unlock()
 	a.setzeLauf(Lauf{Aktiv: true, Was: "Wiederherstellung von " + datei, Beginn: time.Now().Unix()})
 	defer a.setzeLauf(Lauf{})
+	a.notiz(true, "Wiederherstellung von "+datei+" als "+w.NeueID+" begonnen, Quelle: "+w.Quelle.name())
+	b := protokoll.Bericht{Art: protokoll.Wiederherstellung, Partner: w.Quelle == partner, Start: time.Now().Unix()}
 	q := a.befehl(ctx, w.Quelle, "dump", "--no-lock", snaps[i].ID, "/"+datei)
 	var f1, f2 grenzPuffer
 	q.Stderr, ziel.Stderr, ziel.Stdout = &f1, &f2, &f2
@@ -190,7 +198,8 @@ func (a *Agent) StellePVEWieder(ctx context.Context, w PVEAuftrag) error {
 	}
 	ziel.Stdin = strom
 	if err := ziel.Start(); err != nil {
-		return err
+		_ = strom.Close()
+		return a.wiederhergestellt(ctx, b, "Wiederherstellung von "+datei+" als "+w.NeueID, err)
 	}
 	e1 := q.Start()
 	_ = strom.Close() // sonst wartet restic ewig, wenn Proxmox vorzeitig abbricht
@@ -202,7 +211,5 @@ func (a *Agent) StellePVEWieder(ctx context.Context, w PVEAuftrag) error {
 		e1 = nil // Folgefehler: restic verliert nur seinen Abnehmer
 		e2 = fmt.Errorf("Proxmox meldet: %s", strings.TrimSpace(f2.String()))
 	}
-	err = errors.Join(e1, e2)
-	a.notiz(err == nil, "Wiederherstellung von "+datei+" als "+w.NeueID)
-	return err
+	return a.wiederhergestellt(ctx, b, "Wiederherstellung von "+datei+" als "+w.NeueID, errors.Join(e1, e2))
 }

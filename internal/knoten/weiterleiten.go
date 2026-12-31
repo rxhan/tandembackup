@@ -185,6 +185,9 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 	if err := k.gespiegelt(r.ID, eigene["snapshots"]); err != nil {
 		return err
 	}
+	if n := len(fehlt["snapshots"]); n > 0 {
+		k.vermerk("info", "weiterleitung", fmt.Sprintf("Kopie beim Partner aktualisiert, neue Stände: %d", n))
+	}
 	return k.listeSenden(ctx, r.ID, basis)
 }
 

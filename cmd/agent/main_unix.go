@@ -4,5 +4,5 @@ package main
 
 import "errors"
 
-func systemBefehl([]string) error { return errors.New(hilfe) }
-func ohneBefehl() error           { return errors.New(hilfe) }
+func systemBefehl(arg []string) error { return unbekannt(arg[0]) }
+func ohneBefehl() error               { return errors.New(hilfe) }

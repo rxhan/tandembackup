@@ -171,6 +171,8 @@ Ohne diese Datei musst du neu koppeln. Die Sicherungen auf der Platte bleiben mi
 
 ## 7. Hilfe bei Problemen
 
+**Protokoll:** Am Node steht unter „Protokoll“, welches Gerät wann gesichert oder wiederhergestellt hat, wann die Kopie beim Partner aktualisiert wurde und wer sich angemeldet oder etwas geändert hat. Ausführlicher ist das Protokoll am Gerät, mit Pfaden und einzelnen VMs: unter Windows auf der Seite „Protokoll“, sonst mit `sudo tandembackup-agent protokoll`. Es bleibt auf dem Gerät.
+
 | Anzeichen | Abhilfe |
 |---|---|
 | Irgendetwas stimmt nicht | `docker compose exec node node diagnose` prüft alles und nennt den nächsten Schritt. |

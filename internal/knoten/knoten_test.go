@@ -330,3 +330,57 @@ func TestGotifyNurOeffentlich(t *testing.T) {
 		}
 	}
 }
+
+func TestProtokollDerGeraete(t *testing.T) {
+	k := neuerKnoten(t)
+	s := httptest.NewServer(k.AdminAPI())
+	defer s.Close()
+	a := neuerKunde(t, s)
+	z, err := k.geraetAnlegen(t.Context(), "", "pve", "proxmox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sende := func(f http.HandlerFunc, body string) int {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		r.SetBasicAuth(z.ID, z.Token)
+		w := httptest.NewRecorder()
+		f(w, r)
+		return w.Code
+	}
+	for _, b := range []string{
+		`{"art":"sicherung","plan":"VMs","ok":true,"start":100,"ende":151,"gelesen":14004000000,"gepackt":7000000}`,
+		`{"art":"sicherung","plan":"VMs","ok":true,"start":200,"ende":251,"gelesen":14004000000,"gepackt":7000000}`,
+		`{"art":"wiederherstellung","ok":true,"partner":true,"start":300,"ende":360}`,
+		`{"art":"wiederherstellung","ok":false,"code":"verbindung","start":400,"ende":401}`,
+	} {
+		if c := sende(k.bericht, b); c != 200 {
+			t.Fatal(c, b)
+		}
+	}
+	if c := sende(k.bericht, `{"art":"loeschen","ok":true}`); c != 400 {
+		t.Error("unbekannte Art angenommen:", c)
+	}
+	sende(k.melden, `{"version":"1"}`)
+	sende(k.melden, `{"version":"2"}`)
+	a.soll(400, "POST", "/api/geraete/"+z.ID+"/auftrag/wiederherstellung", "")
+	a.soll(200, "PATCH", "/api/geraete/"+z.ID, `{"name":"pve1","gesperrt":true}`)
+	a.soll(200, "DELETE", "/api/geraete/"+z.ID, "")
+	b := a.soll(200, "GET", "/api/ereignisse", "")
+	for text, n := range map[string]int{
+		"Sicherung „VMs“ auf „pve“ erfolgreich: 14,0 GB gelesen, 7,0 MB neu gespeichert, Dauer 51 s": 2,
+		"Wiederherstellung aus der Kopie beim Partner auf „pve“ erfolgreich: Dauer 1 min 0 s":        1,
+		"Wiederherstellung vom eigenen Node auf „pve“ fehlgeschlagen":                                1,
+		"Gerät „pve“ angemeldet":         1,
+		"Agent auf „pve“ aktualisiert: ": 1,
+		"Gerät „pve“ heißt jetzt „pve1“": 1,
+		"Gerät „pve1“ gesperrt":          1,
+		"Gerät „pve1“ entfernt":          1,
+	} {
+		if strings.Count(b, text) != n {
+			t.Errorf("%q nicht %d-mal in %s", text, n, b)
+		}
+	}
+	if b = a.soll(200, "GET", "/api/ereignisse?nur=warnungen", ""); strings.Contains(b, "erfolgreich") || !strings.Contains(b, "fehlgeschlagen") {
+		t.Error(b)
+	}
+}

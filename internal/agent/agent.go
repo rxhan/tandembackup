@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"maps"
 	"math/big"
 	"net"
@@ -87,6 +86,8 @@ type Agent struct {
 	senden      sync.Mutex // Berichte einzeln nacheinander
 	laeuft      Lauf
 	log         []Protokollzeile
+	logZeilen   int              // in der Datei
+	wartet      map[string]int64 // Plan → Termin, der auf den Node wartet
 	client      *http.Client
 	proxy       string // http://127.0.0.1:port/geheim
 	geheim      string
@@ -152,6 +153,7 @@ func Neu(ordner, version string) (*Agent, error) {
 	}
 	t := &http.Transport{DialContext: a.waehle, MaxIdleConnsPerHost: 16, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, IdleConnTimeout: time.Minute, ResponseHeaderTimeout: 3 * time.Minute}
 	a.client = &http.Client{Transport: t}
+	a.ladeProtokoll()
 	return a, a.speichern()
 }
 
@@ -193,15 +195,6 @@ func schreibeSicher(ziel string, b []byte) error {
 		return err
 	}
 	return os.Rename(ziel+".neu", ziel)
-}
-
-func (a *Agent) notiz(ok bool, text string) {
-	slog.Info(text, "ok", ok)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.log = append(a.log, Protokollzeile{time.Now().Unix(), ok, text}); len(a.log) > 300 {
-		a.log = a.log[len(a.log)-300:]
-	}
 }
 
 // waehle verbindet zuerst mit der gemerkten Adresse im Heimnetz und nutzt DNS
@@ -490,6 +483,7 @@ func (a *Agent) Starten(ctx context.Context) error {
 	if err := a.proxyStarten(ctx); err != nil {
 		return err
 	}
+	a.notiz(true, "Dienst gestartet, Version "+a.Version)
 	a.nachUpdate(ctx)
 	go func() {
 		a.melden(ctx)
@@ -535,9 +529,25 @@ func (a *Agent) planen(ctx context.Context) {
 					defer a.arbeit.Unlock()
 					a.sichere(ctx, p)
 				}()
+			} else {
+				a.wartetAufNode(p, a.naechster(p, z, jetzt).Unix())
 			}
 			return
 		}
+	}
+}
+
+// wartetAufNode hält je Termin einmal fest, warum die Sicherung noch nicht läuft.
+func (a *Agent) wartetAufNode(p Plan, termin int64) {
+	a.mu.Lock()
+	schon := a.wartet[p.Name] == termin
+	if a.wartet == nil {
+		a.wartet = map[string]int64{}
+	}
+	a.wartet[p.Name] = termin
+	a.mu.Unlock()
+	if !schon {
+		a.notiz(false, "Sicherung „"+p.Name+"“ ist fällig, aber der Node ist nicht erreichbar. Sie startet, sobald er wieder da ist.")
 	}
 }
 
@@ -585,6 +595,9 @@ func (a *Agent) melden(ctx context.Context) {
 				z.Behalten = an.Aufbewahrung
 			}
 		})
+	}
+	if an.Verwaltung != z.Verwaltung {
+		a.notiz(true, map[bool]string{true: "Dieses Gerät ist jetzt das Verwaltungsgerät", false: "Dieses Gerät ist nicht mehr das Verwaltungsgerät"}[an.Verwaltung])
 	}
 	a.angebot(an.AgentVersion)
 	a.berichteSenden(ctx)
