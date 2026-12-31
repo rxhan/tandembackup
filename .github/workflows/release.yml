@@ -45,7 +45,7 @@ jobs:
       - run: |
           docker build --target pakete --build-arg "VERSION=${GITHUB_REF_NAME#v}" -o ausgabe .
           sudo chown -R "$USER" ausgabe; test/pakete.sh ausgabe
-          pakete/startpaket.sh ausgabe
+          pakete/startpaket.sh ausgabe "${GITHUB_REF_NAME#v}"
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: { path: ., format: spdx-json, output-file: ausgabe/sbom.spdx.json, upload-artifact: false, upload-release-assets: false }
       - run: cd ausgabe && rm SHA256SUMS && sha256sum -- * >SHA256SUMS
