@@ -119,6 +119,14 @@ fi
 [ $TEIL != proxmox ] || . test/integration/fenster.sh
 
 if [ $TEIL = sicherung ]; then
+echo "== Links im Sicherungsplan"
+in_ geraet sh -c 'mkdir -p /echt/cache && echo inhalt >/echt/datei && echo weg >/echt/cache/x && ln -s /echt /linkordner'
+g geraet plan --ohne /linkordner/cache Dokumente 20:00 /quelle /quelle/ /linkordner /quelle
+pruef "doppelte Ordner im Plan entfernt" [ "$(zst geraet '.plaene[0].pfade|join(" ")')" = "/quelle /linkordner" ]
+pruef "Sicherung mit Link als Ordner" lauf_auf geraet sicherung
+SNAP=$(g geraet api GET /api/snapshots | feld 'sort_by(.time)|last|.id')
+pruef "Ziel des Links ist in der Sicherung, sein Ausschluss gilt" sh -c "docker exec $P-geraet tandembackup-agent dateien $SNAP /echt >$T/echt && grep -q /echt/datei $T/echt && ! grep -q cache $T/echt"
+g geraet plan Dokumente 20:00 /quelle
 echo "== Zweites Gerät, Deduplizierung (Kriterium 7, verkleinert auf 100 MB)"
 geraet zwei; dienst zwei; anmelden zwei Rechner || bad "zweites Gerät"
 in_ geraet sh -c 'head -c 100m /dev/urandom >/quelle/hundert'

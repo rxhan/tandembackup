@@ -417,6 +417,7 @@ func (a *Agent) SetzePlaene(l []Plan) error {
 					return fmt.Errorf("Plan „%s“: %q ist kein vollständiger Pfad", p.Name, x)
 				}
 			}
+			p.Pfade = ohneDoppelte(p.Pfade)
 		case "proxmox":
 			for _, g := range p.Gaeste {
 				if !gastRE.MatchString(g) {
