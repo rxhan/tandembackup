@@ -37,9 +37,12 @@ pruef "ohne den alten Schlüssel kein Tunnel" ohne_tunnel
 echo "== Neuer Node: Schlüssel übernehmen, Datenträger anmelden"
 docker stop -t 2 $P-node-b $P-netz-b >/dev/null
 pruef "Schlüssel in den Container kopiert" docker cp "$T/private.key" $P-netz-b:/state/private.key
+# docker cp behält den Besitzer. Ohne Root gestartet (CI) gehörte der Schlüssel sonst dem falschen Benutzer.
+docker run --rm --label $P -v $P-state-b:/s tandembackup-werkzeug:dev chown root:root /s/private.key
 docker start $P-netz-b $P-node-b >/dev/null
 pruef "alter Schlüssel gilt wieder" warte 20 sh -c "[ \"\$(docker exec $P-netz-b netz schluessel)\" = '$alt' ]"
 pruef "Tunnel steht ohne neue Kopplung" warte 60 beide
+[ $FEHLER = 0 ] || { echo "Umzug gescheitert"; docker logs $P-netz-b 2>&1 | tail -n 5; docker logs $P-node-b 2>&1 | tail -n 15; exit 1; }
 pruef "leere Platte wird vorher nicht beschrieben" docker run --rm --label $P -v $P-daten-b:/b:ro tandembackup-werkzeug:dev sh -c '[ ! -e /b/gast ]'
 # Langsam senden, damit sich die Anzeige während der Übertragung prüfen lässt
 api a PATCH /api/einstellungen '{"bandbreite_tag":3000,"bandbreite_nacht":3000}' >/dev/null || bad Bandbreite
