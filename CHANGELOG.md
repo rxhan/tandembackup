@@ -3,6 +3,8 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.0-beta.6] – 2027-01-01
 ### Geändert
 - Derselbe Ordner steht in einem Sicherungsplan nur noch einmal. `tandembackup-agent einrichten` weist darauf hin, auch wenn ein Ordner schon in einem anderen enthalten ist.
 ### Behoben
