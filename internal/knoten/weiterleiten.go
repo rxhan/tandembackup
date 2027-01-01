@@ -144,6 +144,9 @@ func (k *Knoten) Weiterleiten(ctx context.Context, r db.Repo) error {
 		}
 		slices.Sort(fehlt[typ])
 	}
+	if err := k.verloren(r.ID, fehlt["snapshots"]); err != nil {
+		return err
+	}
 	if len(fehlt["index"])+len(fehlt["snapshots"]) == 0 {
 		fehlt["data"] = slices.DeleteFunc(fehlt["data"], func(n string) bool {
 			rest := ohneIndex(ordner, n, eigene["index"], time.Now())
@@ -207,6 +210,37 @@ func ohneIndex(ordner, name string, index map[string]int64, jetzt time.Time) boo
 		}
 	}
 	return true
+}
+
+// verloren nimmt Stände zurück, die schon beim Partner lagen und dort jetzt fehlen,
+// z. B. nach einem Wechsel seiner Platte. Sonst zeigte die Oberfläche eine Kopie
+// an, die es nicht gibt. gespiegelt setzt sie nach der Übertragung wieder.
+func (k *Knoten) verloren(id string, fehlt []string) error {
+	tx, err := k.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int64
+	for _, s := range fehlt {
+		r, err := tx.Exec("UPDATE snapshots SET partner=0 WHERE id=? AND partner=1", s)
+		if err != nil {
+			return err
+		}
+		x, _ := r.RowsAffected()
+		n += x
+	}
+	if n == 0 {
+		return nil
+	}
+	if _, err := tx.Exec("UPDATE geraete SET beim_partner=COALESCE((SELECT MAX(zeit) FROM snapshots WHERE geraet=geraete.id AND partner=1),0) WHERE repo=? AND beim_partner>0", id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	k.ereignis("warnung", "weiterleitung", fmt.Sprintf("Beim Partner fehlen %d Stände, die dort schon lagen. Sie werden neu übertragen. Hat er seinen Datenträger nicht gewechselt, sollte er ihn prüfen.", n))
+	return nil
 }
 
 func (k *Knoten) gespiegelt(id string, snaps map[string]int64) error {

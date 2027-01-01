@@ -393,7 +393,7 @@
  "Überfällig: {0}. Bitte prüfen, ob das Gerät läuft und im Heimnetz ist.": "Overdue: {0}. Please check that the device is running and on the home network.",
  "Noch nie gesichert: {0}.": "Never backed up: {0}.",
  "Alles im eigenen Haus gesichert. Eine Kopie beim Partner fehlt noch.": "Everything is backed up at home. A copy at your backup partner's is still missing.",
- "Im eigenen Haus gesichert. Die erste Kopie zum Partner ist noch unterwegs.": "Backed up at home. The first copy to your backup partner is still on its way.",
+ "Im eigenen Haus gesichert. Die Kopie zum Partner ist noch unterwegs.": "Backed up at home. The copy to your backup partner is still on its way.",
  "Die Kopie beim Partner ist veraltet: {0}.": "The copy at your backup partner's is outdated: {0}.",
  "Alles gesichert, aber kein Verwaltungsgerät bestimmt. Alte Sicherungen werden nicht aufgeräumt und nicht geprüft.": "Everything is backed up, but no admin device is chosen. Old backups are not cleaned up or checked.",
  "Alles gesichert. Letzte Kopie beim Partner: {0}.": "Everything is backed up. Last copy at your backup partner's: {0}.",
@@ -754,5 +754,8 @@
  "Plan „{0}“ geändert": "Plan \"{0}\" changed",
  "Plan „{0}“ gelöscht": "Plan \"{0}\" deleted",
  "VM oder Container {0} „{1}“ gesichert: {2}": "VM or container {0} \"{1}\" backed up: {2}",
- "{0} ist ein Link, gesichert wird auch sein Ziel {1}": "{0} is a link, its target {1} is backed up too"
+ "{0} ist ein Link, gesichert wird auch sein Ziel {1}": "{0} is a link, its target {1} is backed up too",
+ "Der WireGuard-Schlüssel ist nicht enthalten. Ohne ihn musst du nach dem Ersetzen neu koppeln. So sicherst du ihn, auf dem Node im Ordner der Installation:": "The WireGuard key is not included. Without it you have to pair again after replacing the node. To save it, run this on the node in the installation folder:",
+ "Bewahre beide Dateien sicher und nicht auf dem Node auf. Der Schlüssel ist nicht verschlüsselt.": "Keep both files in a safe place, not on the node. The key is not encrypted.",
+ "Beim Partner fehlen {0} Stände, die dort schon lagen. Sie werden neu übertragen. Hat er seinen Datenträger nicht gewechselt, sollte er ihn prüfen.": "{0} snapshots that were already stored at your backup partner are missing there. They are being transferred again. If your partner has not replaced the disk, they should check it."
 }

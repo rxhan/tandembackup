@@ -61,3 +61,48 @@ func TestVolleAmpel(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+// Verschwindet die Kopie beim Partner, darf die Oberfläche sie nicht weiter anzeigen.
+func TestKopieBeimPartnerVerloren(t *testing.T) {
+	k := neuerKnoten(t)
+	z, err := k.geraetAnlegen(t.Context(), "", "pc", "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []string{"a", "b", "c"} {
+		if _, err := k.DB.Exec("INSERT INTO snapshots(id,repo,geraet,zeit) VALUES(?,?,?,?)", s, z.Repo, z.ID, 100+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	soll := func(was string, zeit int64, warnungen int) {
+		t.Helper()
+		g, err := k.DB.Geraet(t.Context(), z.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		_ = k.DB.QueryRow("SELECT COUNT(*) FROM ereignisse WHERE stufe='warnung'").Scan(&n)
+		if g.BeimPartner != zeit || n != warnungen {
+			t.Errorf("%s: beim Partner %d statt %d, %d Warnungen statt %d", was, g.BeimPartner, zeit, n, warnungen)
+		}
+	}
+	schritt := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	schritt(k.verloren(z.Repo, []string{"a", "b", "c"}))
+	soll("erste Übertragung ist kein Verlust", 0, 0)
+	schritt(k.gespiegelt(z.Repo, map[string]int64{"a": 1, "b": 1}))
+	schritt(k.verloren(z.Repo, []string{"c"}))
+	soll("nur der neue Stand fehlt", 101, 0)
+	schritt(k.verloren(z.Repo, []string{"b", "c"}))
+	soll("ein alter Stand fehlt", 100, 1)
+	schritt(k.verloren(z.Repo, []string{"a", "b", "c"}))
+	soll("alles fehlt, gleiche Meldung nur einmal je Stunde", 0, 1)
+	schritt(k.verloren(z.Repo, []string{"a", "b", "c"}))
+	soll("nicht noch einmal warnen", 0, 1)
+	schritt(k.gespiegelt(z.Repo, map[string]int64{"a": 1, "b": 1, "c": 1}))
+	soll("neu übertragen", 102, 1)
+}

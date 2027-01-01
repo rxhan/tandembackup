@@ -41,14 +41,22 @@ docker start $P-netz-b $P-node-b >/dev/null
 pruef "alter Schlüssel gilt wieder" warte 20 sh -c "[ \"\$(docker exec $P-netz-b netz schluessel)\" = '$alt' ]"
 pruef "Tunnel steht ohne neue Kopplung" warte 60 beide
 pruef "leere Platte wird vorher nicht beschrieben" docker run --rm --label $P -v $P-daten-b:/b:ro tandembackup-werkzeug:dev sh -c '[ ! -e /b/gast ]'
-echo "     Anzeige bei A, bevor etwas übertragen ist: Rückstand $(status a '[.repos[].rueckstand]|add'), beim Partner $(status a '[.geraete[]|.gesichert==.beim_partner]|all')"
+# Langsam senden, damit sich die Anzeige während der Übertragung prüfen lässt
+api a PATCH /api/einstellungen '{"bandbreite_tag":3000,"bandbreite_nacht":3000}' >/dev/null || bad Bandbreite
 t0=$SECONDS; api b POST /api/speicher >/dev/null || bad "Datenträger anmelden"
+pruef "leerer Datenträger: belegter Platz beginnt bei null" [ "$(status b .partner.gast_belegt)" -lt 5000000 ]
 api a POST /api/jetzt/weiterleiten >/dev/null
+unterwegs() { [ "$(status a '[.geraete[0].beim_partner,([.repos[].rueckstand]|add)>0]|tostring')" = "[0,true]" ] && nicht gleich eigene gast $REPO; }
+pruef "A zeigt die Kopie nicht mehr als vorhanden an" warte 15 unterwegs
+pruef "und steht nicht auf Grün" [ "$(status a .ampel.stufe)" = gelb ]
+pruef "A warnt vor den fehlenden Ständen" melden a "Stände, die dort schon lagen"
+api a PATCH /api/einstellungen '{"bandbreite_tag":0,"bandbreite_nacht":0}' >/dev/null
 pruef "Kopie von A kommt vollständig von selbst neu" warte 120 gleich eigene gast $REPO; echo "     Dauer: $((SECONDS-t0)) s"
+pruef "danach wieder als vorhanden angezeigt" warte 20 synchron
 pruef "sie besteht restic check mit allen Daten" platte b gast check --read-data
 pruef "eigenes Repository des Partners unverändert" gleich gast eigene $RPI
-# Bekannt und im Handbuch beschrieben: Die Anzeige zählt bis zum nächsten Aufräumen doppelt.
-echo "     Platz für den Partner: gemessen $(docker run --rm --label $P -v $P-daten-b:/b:ro tandembackup-werkzeug:dev du -sk /b/gast | cut -f1) kB, angezeigt $(($(status b .partner.gast_belegt)/1024)) kB"
+belegt() { local b a; b=$(docker run --rm --label $P -v $P-daten-b:/b:ro tandembackup-werkzeug:dev du -sk /b/gast | cut -f1); a=$(($(status b .partner.gast_belegt)/1024)); echo "gemessen $b kB, Anzeige $a kB"; [ $a -le $((b*11/10)) ] && [ $a -ge $((b*9/10)) ]; }
+pruef "Platz für den Partner stimmt mit dem Datenträger überein" belegt
 
 echo "== Alltag danach"
 in_ geraet sh -c 'echo neu >/quelle/nach-umzug'; in_ pi sh -c 'echo neu >/quelle/nach-umzug'
