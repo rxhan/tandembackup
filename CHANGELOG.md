@@ -3,6 +3,8 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.0-beta.7] – 2027-01-01
 ### Behoben
 - Fehlen beim Partner Stände, die dort schon lagen, etwa nach einem Wechsel seiner Platte, zeigt der Node sie nicht mehr als „beim Partner“ an. Er warnt und überträgt sie neu.
 - Nach einem Umzug auf einen leeren Datenträger zählt der Node den Platz für den Partner nicht mehr doppelt.

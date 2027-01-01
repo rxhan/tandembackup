@@ -195,7 +195,7 @@ Er ist nicht verschlüsselt: wie ein Passwort behandeln, nicht per E-Mail versch
 6. Portfreigabe im Router auf das neue Gerät umstellen. Hat es eine andere Adresse im Heimnetz, auch das interne DNS anpassen. Danach `docker compose exec node node diagnose`.
 7. Auf einem Gerät eine Sicherung starten. Dann die Dateien `private.key` und `tandembackup-konfiguration.age` vom neuen Node löschen, die sichere Ablage behalten.
 
-**Bei einem leeren Datenträger** überträgt der Partner seine Kopie von selbst neu, das beginnt nach höchstens einer Minute. Seine Oberfläche meldet „Beim Partner fehlen … Stände“ und zeigt sie erst wieder als „beim Partner“ an, wenn alles übertragen ist. Dafür braucht sein Node eine Version nach 0.1.0-beta.6, ältere zeigen die Kopie weiter als vorhanden an. Behalte die alte Platte, bis das fertig ist und im Verwaltungsgerät des Partners „Test-Wiederherstellung“ gelingt.
+**Bei einem leeren Datenträger** überträgt der Partner seine Kopie von selbst neu, das beginnt nach höchstens einer Minute. Seine Oberfläche meldet „Beim Partner fehlen … Stände“ und zeigt sie erst wieder als „beim Partner“ an, wenn alles übertragen ist. Dafür braucht sein Node mindestens 0.1.0-beta.7, ältere Versionen zeigen die Kopie weiter als vorhanden an. Behalte die alte Platte, bis das fertig ist und im Verwaltungsgerät des Partners „Test-Wiederherstellung“ gelingt.
 
 ### Schlüssel oder Konfiguration verloren
 
