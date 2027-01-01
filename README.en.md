@@ -26,7 +26,7 @@ Data is stored in the format of [restic](https://restic.net). In an emergency, o
 ## Quick start
 
 ```sh
-curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.5/tandembackup-node.tar.gz | tar xz
+curl -fsSL https://github.com/rxhan/tandembackup/releases/download/v0.1.0-beta.6/tandembackup-node.tar.gz | tar xz
 sudo tandembackup/install.sh /mnt/backup
 ```
 

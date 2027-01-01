@@ -753,5 +753,6 @@
  "Plan „{0}“ ausgeschaltet": "Plan \"{0}\" turned off",
  "Plan „{0}“ geändert": "Plan \"{0}\" changed",
  "Plan „{0}“ gelöscht": "Plan \"{0}\" deleted",
- "VM oder Container {0} „{1}“ gesichert: {2}": "VM or container {0} \"{1}\" backed up: {2}"
+ "VM oder Container {0} „{1}“ gesichert: {2}": "VM or container {0} \"{1}\" backed up: {2}",
+ "{0} ist ein Link, gesichert wird auch sein Ziel {1}": "{0} is a link, its target {1} is backed up too"
 }

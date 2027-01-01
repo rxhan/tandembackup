@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.1.0-beta.6] – 2027-01-01
+### Geändert
+- Derselbe Ordner steht in einem Sicherungsplan nur noch einmal. `tandembackup-agent einrichten` weist darauf hin, auch wenn ein Ordner schon in einem anderen enthalten ist.
+### Behoben
+- Ist ein Ordner im Sicherungsplan selbst ein symbolischer Link, wird jetzt auch sein Ziel gesichert. Bisher enthielt die Sicherung nur den Link, meldete aber Erfolg. Bestehende Pläne müssen nicht geändert werden.
+
 ## [0.1.0-beta.5] – 2026-12-31
 ### Neu
 - Protokoll am Node: zeigt jetzt auch gelungene Sicherungen mit Menge und Dauer, Wiederherstellungen, die Übertragung zum Partner, Änderungen an Geräten und Einstellungen, Agent-Updates und Anmeldungen. Pfade und Dateinamen erfährt der Node weiterhin nicht.

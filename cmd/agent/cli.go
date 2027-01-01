@@ -545,6 +545,13 @@ func einrichten() error {
 					fmt.Println("  Diesen Ordner gibt es nicht. Bitte vollständig angeben, z. B. /home")
 					continue
 				}
+				if da := agent.Umfasst(p.Pfade, o); da != "" {
+					fmt.Printf("  Schon dabei: %s\n", sauber(da))
+					continue
+				}
+				if z := agent.Linkziel(o); z != "" {
+					fmt.Printf("  Das ist ein Link. Gesichert wird auch sein Ziel: %s\n", sauber(z))
+				}
 				p.Pfade = append(p.Pfade, o)
 			}
 			var err error

@@ -12,7 +12,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net/http"
-	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,26 +115,23 @@ func (a *Agent) sichere(ctx context.Context, p Plan) {
 }
 
 func (a *Agent) sichereDateien(ctx context.Context, p Plan, b *protokoll.Bericht) error {
-	var da []string
-	for _, x := range p.Pfade {
-		if _, err := os.Stat(x); err == nil {
-			da = append(da, x)
-		} else {
-			a.notiz(false, "Pfad fehlt und wird übersprungen: "+x)
-		}
+	w := waehleOrdner(p.Pfade, p.Ausschluesse)
+	for _, x := range w.fehlt {
+		a.notiz(false, "Pfad fehlt und wird übersprungen: "+x)
 	}
-	if len(da) == 0 {
+	if len(w.da) == 0 {
 		return resticFehler{"pfad_fehlt", "Kein Pfad vorhanden: " + strings.Join(p.Pfade, ", ")}
+	}
+	for _, x := range slices.Sorted(maps.Keys(w.links)) {
+		a.notiz(true, x+" ist ein Link, gesichert wird auch sein Ziel "+w.links[x])
 	}
 	arg := append([]string{}, backupZusatz...)
 	arg = append(arg, "--exclude-caches", "--exclude", a.datei("cache"))
-	for _, x := range p.Ausschluesse {
-		if x = strings.TrimSpace(x); x != "" {
-			arg = append(arg, "--exclude", x)
-		}
+	for _, x := range w.ausschluesse {
+		arg = append(arg, "--exclude", x)
 	}
-	err := a.backup(ctx, b, p.Name, append(append(arg, "--"), da...))
-	if err == nil && len(da) < len(p.Pfade) {
+	err := a.backup(ctx, b, p.Name, append(append(arg, "--"), w.da...))
+	if err == nil && len(w.fehlt) > 0 {
 		return resticFehler{"unvollstaendig", "Mindestens ein Pfad fehlt"}
 	}
 	return err
