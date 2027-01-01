@@ -27,7 +27,7 @@ Architektur und offene Entscheidungen: `docs/ARCHITEKTUR.md`.
     docker build --target netz -t tandembackup-netz:dev . && docker build --target node -t tandembackup-node:dev . && docker build --target agent -t tandembackup-agent:dev .
     docker build --target gui -t tandembackup-gui:dev .
     for t in fakes werkzeug geraet browser fenster; do docker build -f test/integration/Dockerfile --target $t -t tandembackup-$t:dev .; done
-    bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]   # ohne Angabe: alle, rund 12 min
+    bash test/integration/lauf.sh [sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update|umzug]   # ohne Angabe: alle, rund 14 min
     BILDER=<ordner> bash test/integration/lauf.sh oberflaeche   # legt Bildschirmfotos ab
     test/integration/alt.sh <Tag oder Commit>   # Images der Vorversion für die Gruppe update
     docker build --target pakete --build-arg VERSION=0.1.0 -o ausgabe . && test/pakete.sh ausgabe && test/windows-wine.sh ausgabe

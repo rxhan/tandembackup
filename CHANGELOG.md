@@ -3,6 +3,8 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+### Behoben
+- Handbuch, „Node ersetzen“: Die Konfigurationsdatei enthält den WireGuard-Schlüssel nicht. Neu beschrieben ist der vollständige Umzug, auch auf einen leeren Datenträger, und was bei verlorenem Schlüssel oder verlorenen Daten hilft.
 
 ## [0.1.0-beta.6] – 2027-01-01
 ### Geändert

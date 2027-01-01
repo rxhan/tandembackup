@@ -158,18 +158,52 @@ Die Sicherungen selbst sind davon nicht betroffen.
 
 ## 6. Node ersetzen
 
-Vorher regelmäßig unter „Einstellungen“ > „Konfiguration sichern“ eine Datei speichern und **nicht auf dem Node** aufbewahren.
+Für ein neues Gerät, auch ein anderes Modell, etwa von einem PC auf einen Raspberry Pi. Diese Teile gehören zum Node:
 
-1. Neuen Node mit der alten Platte bis einschließlich `install.sh` einrichten. Ein anderes Modell ist möglich.
-2. Datei einspielen:
+| Was | Wo | Ohne diesen Teil |
+|---|---|---|
+| Konfiguration | „Einstellungen“ > „Konfiguration sichern“ | Node, Partner und alle Geräte neu einrichten |
+| WireGuard-Schlüssel | nicht in der Konfigurationsdatei, siehe unten | neu koppeln |
+| `eigene` | Datenträger | Sicherungen deiner Geräte schlagen fehl. Die Kopie beim Partner kommt **nicht** von selbst zurück |
+| `gast` | Datenträger | nichts zu tun, der Partner überträgt alles neu |
 
-        docker compose stop node
+**Vorsorge.** Konfigurationsdatei und Schlüssel jetzt schon holen und **nicht auf dem Node** aufbewahren. Den Schlüssel holst du mit
+
+    sudo docker compose cp netz:/state/private.key ./private.key
+
+Er ist nicht verschlüsselt: wie ein Passwort behandeln, nicht per E-Mail verschicken. Nach einer neuen Kopplung beides neu sichern.
+
+### Umzug auf ein neues Gerät
+
+`/mnt/backup` ist der Ordner, in dem der Datenträger eingehängt ist.
+
+1. **Alter Node:** Beides wie oben holen. Warten, bis keine Sicherung läuft, dann `docker compose stop`. Ab jetzt darf der alte Node nicht mehr starten, solange der neue läuft: Beide hätten denselben Schlüssel und denselben DNS-Namen.
+2. **Neuer Node:** Datenträger einhängen und wie in [Abschnitt 1](#1-node-einrichten) `install.sh` ausführen, den Assistenten aber nicht beginnen. Danach `docker compose stop`.
+3. **Sicherungen übernehmen**, eine von zwei Möglichkeiten:
+   - **Alter Datenträger:** Der Ordner mit `eigene` und `gast` muss `/mnt/backup/tandembackup` heißen, sonst in `.env` `TB_SPEICHER` anpassen.
+   - **Neuer, leerer Datenträger:** den Ordner `eigene` vom alten Speicherort nach `/mnt/backup/tandembackup/eigene` kopieren, zum Beispiel mit `sudo rsync -a`. Dann `sudo chown -R 10001:10001 /mnt/backup/tandembackup`. `gast` darf fehlen.
+4. **Schlüssel und Konfiguration einspielen.** Der Schlüssel muss `root` gehören, sonst kann ihn der Container nicht lesen:
+
+        sudo chown root:root private.key
+        sudo docker compose cp ./private.key netz:/state/private.key
         read -rs TB_KONFIG_PASSWORT && export TB_KONFIG_PASSWORT
-        docker compose run --rm -T -e TB_KONFIG_PASSWORT node konfig-laden < tandembackup-konfiguration.age
+        docker compose run --rm --no-deps -T -e TB_KONFIG_PASSWORT node konfig-laden < tandembackup-konfiguration.age
         docker compose up -d
-3. Bekommt der neue Node eine andere Adresse im Heimnetz, die Portfreigabe im Router anpassen.
+5. **Nur bei einem leeren Datenträger** diesen anmelden. Vorher schreibt der Node nichts darauf:
 
-Ohne diese Datei musst du neu koppeln. Die Sicherungen auf der Platte bleiben mit `restic` lesbar.
+        docker compose exec node node api POST /api/speicher
+6. Portfreigabe im Router auf das neue Gerät umstellen. Hat es eine andere Adresse im Heimnetz, auch das interne DNS anpassen. Danach `docker compose exec node node diagnose`.
+7. Auf einem Gerät eine Sicherung starten. Dann die Dateien `private.key` und `tandembackup-konfiguration.age` vom neuen Node löschen, die sichere Ablage behalten.
+
+**Bei einem leeren Datenträger** überträgt der Partner seine Kopie von selbst neu, das beginnt nach höchstens einer Minute. Behalte die alte Platte, bis das fertig ist, und beachte:
+- Die Oberfläche **des Partners** zeigt seine Sicherungen in dieser Zeit weiter als „beim Partner“ an, obwohl sie dort noch fehlen. Sicher ist es erst, wenn bei ihm die Weiterleitung fertig ist und im Verwaltungsgerät „Test-Wiederherstellung“ gelingt.
+- Der neue Node zählt den Platz für den Partner vorübergehend doppelt, bis er das nächste Mal dessen Kopie aufräumt. Meldet er deshalb, das Kontingent sei erschöpft, erhöhe „Platz für den Partner“.
+
+### Schlüssel oder Konfiguration verloren
+
+- **Nur der Schlüssel fehlt:** Konfiguration einspielen, dann unter „Partner“ neu koppeln. Geräte und Sicherungen bleiben erhalten, nichts wird doppelt übertragen.
+- **Die Konfiguration fehlt:** Node neu einrichten, neu koppeln und alle Geräte neu anmelden. Die Sicherungen auf der Platte bleiben mit `restic` lesbar.
+- **Auch `eigene` ist weg:** Die Kopie beim Partner liegt dort im Ordner `gast`. Von dessen Datenträger nach `eigene` kopieren, Rechte wie in Schritt 3 setzen.
 
 **Entfernen:** `docker compose stop && docker compose run --rm netz aufraeumen && docker compose down`. Ohne `aufraeumen` bleibt die Tabelle `inet tandembackup` bis zum Neustart des Hosts bestehen.
 

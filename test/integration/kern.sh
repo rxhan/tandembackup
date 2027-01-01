@@ -91,6 +91,8 @@ pruef "der Tunnel überträgt die Daten nicht noch einmal" [ $v -lt 3000000 ]
 pruef "Kontingent zählt den kopierten Ordner mit" sh -c "[ $(status b .partner.gast_belegt) -gt 90000000 ]"
 fi
 
+[ $TEIL != umzug ] || . test/integration/umzug.sh
+
 if [ $TEIL = proxmox ]; then
 echo "== Proxmox VE mit nachgebauten Werkzeugen"
 pve() { g geraet api GET /api/pve | feld '[.gaeste[]|.id+.typ]|sort|join(" ")'; }
