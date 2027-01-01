@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.1.0-beta.7] – 2027-01-01
+### Behoben
+- Fehlen beim Partner Stände, die dort schon lagen, etwa nach einem Wechsel seiner Platte, zeigt der Node sie nicht mehr als „beim Partner“ an. Er warnt und überträgt sie neu.
+- Nach einem Umzug auf einen leeren Datenträger zählt der Node den Platz für den Partner nicht mehr doppelt.
+- „Konfiguration sichern“ weist darauf hin, dass der WireGuard-Schlüssel nicht enthalten ist, und zeigt den Befehl dafür.
+- Handbuch, „Node ersetzen“: Die Konfigurationsdatei enthält den WireGuard-Schlüssel nicht. Neu beschrieben ist der vollständige Umzug, auch auf einen leeren Datenträger, und was bei verlorenem Schlüssel oder verlorenen Daten hilft.
+
 ## [0.1.0-beta.6] – 2027-01-01
 ### Geändert
 - Derselbe Ordner steht in einem Sicherungsplan nur noch einmal. `tandembackup-agent einrichten` weist darauf hin, auch wenn ein Ordner schon in einem anderen enthalten ist.

@@ -85,9 +85,19 @@ func (k *Knoten) AdminAPI() http.Handler {
 	})
 	auf("POST /api/pruefen/{was}", k.eingabePruefen)
 	auf("GET /api/speicher", func(*http.Request) (any, error) { return k.L.Untersuchen(), nil })
-	auf("POST /api/speicher", func(*http.Request) (any, error) {
+	auf("POST /api/speicher", func(r *http.Request) (any, error) {
 		if err := k.L.Einrichten(); err != nil {
 			return nil, err
+		}
+		// Nach einem Umzug nennt die Datenbank noch die Belegung des alten Datenträgers.
+		for _, art := range []string{db.Eigene, db.Gast} {
+			l, err := k.DB.Repos(r.Context(), art)
+			if err != nil {
+				return nil, err
+			}
+			for _, x := range l {
+				k.nachmessen(art, x.ID)
+			}
 		}
 		go k.belegungAbgleichen()
 		return k.L.Untersuchen(), nil
@@ -462,7 +472,7 @@ func (k *Knoten) ampel(e config.Einstellungen, g []db.Geraet, repos []db.Repo, s
 	case !e.Gekoppelt():
 		return "gelb", "Alles im eigenen Haus gesichert. Eine Kopie beim Partner fehlt noch."
 	case aeltesteKopie == 0:
-		return "gelb", "Im eigenen Haus gesichert. Die erste Kopie zum Partner ist noch unterwegs."
+		return "gelb", "Im eigenen Haus gesichert. Die Kopie zum Partner ist noch unterwegs."
 	case aeltesteKopie < grenze:
 		return "rot", "Die Kopie beim Partner ist veraltet: " + vor(jetzt.Unix()-aeltesteKopie) + "."
 	}

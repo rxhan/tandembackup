@@ -16,7 +16,7 @@ frei=$(df -Pm "$(docker info -f '{{.DockerRootDir}}')" | awk 'NR==2{print $4}');
 if [ "$TEIL" = alle ]; then # Teile laufen parallel in getrennten Netzen
   L=$(mktemp -d "${TMPDIR:-/tmp}/tblogs.XXXXXX"); rc=0; declare -A J
   # Wellen, damit zwei Kerne und 4 GB RAM reichen
-  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche proxmox" "update"; do
+  for welle in "sperre stoerung standard" "sicherung platte" "schutz wartung" "oberflaeche proxmox" "update umzug"; do
     for t in $welle; do bash "$0" $t >"$L/$t" 2>&1 & J[$t]=$!; done
     for t in $welle; do wait "${J[$t]}" || rc=1; echo "######## $t"; cat "$L/$t"; done
   done
@@ -33,7 +33,8 @@ case $TEIL in
   oberflaeche) G=8 ;;
   proxmox) G=9 ;;
   update) G=10; NODEBILD=tandembackup-node:alt; NETZBILD=tandembackup-netz:alt ;; # vorher test/integration/alt.sh
-  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update]"; exit 2 ;;
+  umzug) G=11 ;;
+  *) echo "Aufruf: $0 [alle|sperre|stoerung|standard|sicherung|schutz|platte|wartung|oberflaeche|proxmox|update|umzug]"; exit 2 ;;
 esac
 P=tbtest$G; T=$(mktemp -d "${TMPDIR:-/tmp}/tbtest.XXXXXX"); FEHLER=0
 UEBERGANG=${UEBERGANG:-8}; ABSTAND=${ABSTAND:-5}
@@ -217,7 +218,7 @@ pruef "alte Adresse ist nach der Übergangszeit gesperrt" sh -c "docker exec $P-
 fi
 fi
 
-case $TEIL in sicherung|schutz|wartung|platte|proxmox|update) . test/integration/kern.sh ;; esac
+case $TEIL in sicherung|schutz|wartung|platte|proxmox|update|umzug) . test/integration/kern.sh ;; esac
 
 echo "== Diagnose, Rechte, Geheimnisse"
 for c in netz node; do echo "     Speicherspitze $c: $(($(in_ $c-a cat /sys/fs/cgroup/memory.peak)/1048576)) MB (mit Dateicache), Programme jetzt: $(in_ $c-a sh -c "cat /proc/[0-9]*/status 2>/dev/null" | awk '/^RssAnon/{s+=$2} END{print int(s/1024)}') MB"; done

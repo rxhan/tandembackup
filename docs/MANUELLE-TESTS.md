@@ -6,11 +6,11 @@ Was sich hier nicht automatisch prüfen lässt. Bitte Ergebnis und Datum eintrag
 
 | Nr. | Was | Ergebnis |
 |---|---|---|
-| M1 | Start mit `compose.yaml` im echten Host-Netz | offen |
-| M2 | Raspberry Pi 4/5 (arm64) | offen |
-| M3 | IONOS mit echtem Konto | offen |
-| M4 | Portfreigabe im Router | offen |
-| M5 | Nächtliche Zwangstrennung | offen |
+| M1 | Start mit `compose.yaml` im echten Host-Netz | teilweise, 30.12.2026: zwei Nodes mit Debian 13 (amd64) laufen. Vergleich der Firewall-Regeln (Schritt 4) offen |
+| M2 | Raspberry Pi 4/5 (arm64) als Node | offen |
+| M3 | IONOS mit echtem Konto | teilweise, 30.12.2026: AAAA-Einträge und echte Zertifikate. Vergleich der übrigen Einträge (Schritt 3) offen |
+| M4 | Portfreigabe im Router | offen, beide Nodes stehen noch im selben Heimnetz |
+| M5 | Nächtliche Zwangstrennung | teilweise, 01.01.2027: neues IPv6-Präfix über Nacht, DNS und Tunnel stimmten danach von selbst. Mit zwei getrennten Anschlüssen offen |
 
 ### M1/M2 – Start auf echter Hardware
 Verändert den Host: legt die Schnittstelle `tb0` und die Tabelle `inet tandembackup` an.
@@ -43,14 +43,17 @@ Beide Router gleichzeitig neu verbinden. Nach höchstens 5 Minuten steht der Tun
 
 | Nr. | Was | Automatisch geprüft ist bereits | Ergebnis |
 |---|---|---|---|
-| M6 | Windows 10 und 11 | Installation, Dienst, Pipes, Update, Entfernen unter Wine, Bedienung des Fensters unter Mono | offen |
-| M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen | offen |
+| M6 | Windows 10 und 11 | Installation, Dienst, Pipes, Update, Entfernen unter Wine, Bedienung des Fensters unter Mono | teilweise, 31.12.2026: Einrichtung, tägliche Sicherung, Update aus dem Agent auf einem echten Rechner. Schritte 2, 4, 5 und 6 offen |
+| M7 | Proxmox VE | Ablauf mit nachgebauten Werkzeugen, sortierter Datenstrom mit dem echten `vma` | teilweise, 31.12.2026: VM gesichert (14 GB gelesen, zweiter Lauf 7 MB neu), aus der Kopie beim Partner unter neuer ID wiederhergestellt und gestartet. Container und Schritt 2 offen |
 | M8 | Android mit ResticDroid | normales `restic` mit den angezeigten Zugangsdaten | offen |
-| M9 | Linux-Paket mit systemd | Installation in Debian 13, Update aus dem Agent mit systemd im Container | offen |
+| M9 | Linux-Paket mit systemd | Installation in Debian 13, Update aus dem Agent mit systemd im Container | teilweise, 01.01.2027: Dienst, Zeitplan und Update aus dem Agent auf einem echten Gerät. Neustart und Entfernen offen |
 | M10 | Installation auf frischem Debian 13 und auf dem Raspberry Pi | `install.sh` mit nachgebautem Docker | offen |
 | M11 | Dauer und Speicherbedarf auf dem Raspberry Pi 4 | – | offen |
 | M12 | Notfallblatt drucken und QR-Code der Einladung fotografieren | Anzeige im Browser | offen |
 | M13 | Stromausfall | Abbruch der Weiterleitung an beliebiger Stelle | offen |
+| M14 | Gotify mit echtem Server | Versand an einen nachgebauten Server | erledigt, 01.01.2027: Testnachricht angekommen |
+| M15 | Umzug eines Nodes auf ein neues Gerät | alle Schritte mit leerem Datenträger, verlorenem Schlüssel und verlorenem `eigene` (Gruppe `umzug`) | offen |
+| M16 | Wiederherstellen nur mit Notfallblatt und Datenträger | normales `restic` mit der Platte des Partners | offen |
 
 ### M6 – Windows
 1. `tandembackup-agent-setup.exe` ausführen. Die Warnung von SmartScreen ist erwartet.
@@ -82,6 +85,21 @@ Nur mit einer unwichtigen VM beginnen.
 
 ### M10/M11 – Raspberry Pi
 Schnellstart aus der README. Bis zum Assistenten höchstens drei Befehle. Während einer großen Sicherung `docker stats --no-stream` und die Temperatur in der Übersicht notieren.
+
+### M15 – Umzug auf ein neues Gerät
+Am besten, solange beide Nodes im selben Heimnetz stehen. Den alten Node und seine Platte aufheben, bis alles geprüft ist.
+
+1. [Handbuch, Abschnitt „Umzug auf ein neues Gerät“](HANDBUCH.md#umzug-auf-ein-neues-gerät) Schritt für Schritt ausführen. Stimmt jeder Befehl, auch mit dem echten `docker compose`?
+2. Auf dem neuen Node `docker compose exec node node diagnose`: Tunnel, Datenträger und DNS-Eintrag stehen auf OK. Die Geräte melden sich ohne Änderung.
+3. Auf dem neuen Node ein Gerät sichern. Der Stand kommt beim Partner an.
+4. Bei leerem Datenträger: Dauer der neuen Übertragung notieren. Danach auf beiden Nodes die Dateien zählen, `eigene` hier und `gast` dort müssen gleich viele haben: `sudo find /mnt/backup/tandembackup/eigene -type f -not -path '*/locks/*' | wc -l`
+5. Auf beiden Seiten im Verwaltungsgerät „Test-Wiederherstellung“ starten.
+6. Auf einem Raspberry Pi zugleich M2 und M11 ausführen: Strom trennen, Speicherbedarf und Temperatur notieren.
+
+**Zurück zum alten Node:** neuen mit `docker compose stop` anhalten, erst dann den alten starten. Sicherungen, die nur der neue Node hat, fehlen ihm.
+
+### M16 – Nur mit dem Notfallblatt
+Auf einem Rechner ohne TandemBackup das normale `restic` installieren, den Datenträger **des Partners** anschließen und nur lesend einhängen. Mit den Befehlen vom ausgedruckten Notfallblatt eine Datei wiederherstellen und vergleichen.
 
 ### M13 – Stromausfall
 Während einer Sicherung und während der Weiterleitung den Node vom Strom trennen. Nach dem Start: „Alle Prüfsummen jetzt prüfen“ und im Verwaltungsgerät „Repository prüfen“ melden keine Fehler.
